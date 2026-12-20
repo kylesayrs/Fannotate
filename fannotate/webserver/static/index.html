@@ -40,18 +40,16 @@
         </div>
       </section>
 
-      <div class="row">
-        <section class="field">
-          <label class="label" for="target_language">Translate into</label>
-          <input id="target_language" name="target_language" list="languages" value="English" required>
-          <small class="hint">Annotations are written in this language too.</small>
-        </section>
-        <section class="field" id="source-language-field" hidden>
-          <label class="label" for="source_language">Spoken language <small>(optional)</small></label>
-          <input id="source_language" name="source_language" placeholder="Auto-detect, or e.g. es-ES, ja-JP">
-          <small class="hint">BCP-47 code; helps transcription accuracy.</small>
-        </section>
-      </div>
+      <section class="field">
+        <label class="label" for="target_language">Translate into</label>
+        <input id="target_language" name="target_language" list="languages" value="English" required>
+        <small class="hint">Annotations are written in this language too.</small>
+      </section>
+      <section class="field" id="source-language-field" hidden>
+        <label class="label" for="source_language">Spoken language <small>(optional)</small></label>
+        <input id="source_language" name="source_language" placeholder="Auto-detect, or e.g. es-ES, ja-JP">
+        <small class="hint">BCP-47 code; helps transcription accuracy.</small>
+      </section>
       <datalist id="languages">
         <option>English</option><option>Spanish</option><option>French</option><option>German</option>
         <option>Italian</option><option>Portuguese</option><option>Japanese</option><option>Korean</option>
