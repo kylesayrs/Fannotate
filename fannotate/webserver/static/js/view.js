@@ -211,26 +211,38 @@ function scrollPanesTo(i, exceptPane, smooth = true) {
   });
 }
 
+// Full playback (play button / space) drives auto-scrolling; playing a single clicked line does not.
+const isPlaying = () => audio != null && !audio.paused && stopAt == null;
+
+// "Auto scroll" only decides whether hovering a line scrolls the other panes to it.
+const autoScroll = $("autoscroll");
+autoScroll.checked = localStorage.getItem("fannotate.autoscroll") !== "0";
+autoScroll.addEventListener("change", () => {
+  localStorage.setItem("fannotate.autoscroll", autoScroll.checked ? "1" : "0");
+  if (!autoScroll.checked) clearTimeout(hoverTimer);
+});
+
 let hoverTimer = null;
-panesEl.addEventListener("mouseover", (e) => {
-  const el = e.target.closest("[data-seg]");
-  if (!el) return;
-  const i = Number(el.dataset.seg);
+function setHover(i, pane) {
   if (i === state.hover) return;
   setClass("hl", state.hover, i);
   state.hover = i;
   clearTimeout(hoverTimer);
-  const pane = el.closest(".pane");
-  hoverTimer = setTimeout(() => scrollPanesTo(i, pane), 120);
+  // While audio plays, playback owns scrolling: hovering only highlights.
+  if (i != null && autoScroll.checked && !isPlaying())
+    hoverTimer = setTimeout(() => autoScroll.checked && !isPlaying() && scrollPanesTo(i, pane), 120);
+}
+panesEl.addEventListener("mouseover", (e) => {
+  // The audio pane only shows highlights; hovering it is not an input.
+  const el = e.target.closest('.pane:not([data-pane="audio"]) [data-seg]');
+  setHover(el ? Number(el.dataset.seg) : null, el?.closest(".pane"));
 });
-panesEl.addEventListener("mouseleave", () => {
-  clearTimeout(hoverTimer);
-  setClass("hl", state.hover, null);
-  state.hover = null;
-});
+panesEl.addEventListener("mouseleave", () => setHover(null));
 panesEl.addEventListener("click", (e) => {
-  const el = e.target.closest(".scroller [data-seg], .region");
+  const el = e.target.closest(".scroller [data-seg]");
   if (!el || !audio || getSelection().toString()) return;
+  // Don't leave focus on a line's ▶ button, or space would replay the line instead of the whole audio.
+  if (document.activeElement?.closest?.(".mini")) document.activeElement.blur();
   playSegment(Number(el.dataset.seg));
 });
 
@@ -254,7 +266,7 @@ function buildAudio(body) {
           <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
         </select>
       </div>
-      <div class="timeline" title="Click or drag to seek">
+      <div class="timeline" title="Click to jump to the nearest line">
         <div class="regions"></div>
         <div class="played"></div>
         <div class="playhead"></div>
@@ -296,9 +308,20 @@ function buildAudio(body) {
   layoutRegions();
   audio.addEventListener("loadedmetadata", layoutRegions);
 
-  play.addEventListener("click", () => (audio.paused ? audio.play() : audio.pause()));
-  audio.addEventListener("play", () => { play.textContent = "❚❚"; play.setAttribute("aria-label", "Pause"); });
-  audio.addEventListener("pause", () => { play.textContent = "▶"; play.setAttribute("aria-label", "Play"); });
+  play.addEventListener("click", togglePlayback);
+  audio.addEventListener("play", () => {
+    play.textContent = "❚❚";
+    play.setAttribute("aria-label", "Pause");
+    if (stopAt != null) return watchStop();
+    clearTimeout(hoverTimer);
+    syncActive();
+    if (state.active != null) scrollPanesTo(state.active, null);
+  });
+  audio.addEventListener("pause", () => {
+    play.textContent = "▶";
+    play.setAttribute("aria-label", "Play");
+    stopAt = null;
+  });
 
   const vol = body.querySelector(".volume");
   const mute = body.querySelector(".mute");
@@ -310,32 +333,46 @@ function buildAudio(body) {
   });
   body.querySelector(".rate").addEventListener("change", (e) => (audio.playbackRate = Number(e.target.value)));
 
-  // Seek by clicking/dragging the timeline background (clicking a region plays that line instead).
-  let dragging = false;
-  const seekTo = (e) => {
+  // Clicking (or dragging along) the timeline jumps to the start of the nearest line,
+  // without starting or stopping playback.
+  let dragging = false, jumped = null;
+  const nearestSeg = (t) => {
+    let best = null, bestDist = Infinity;
+    segs.forEach((seg, i) => {
+      if (seg.start == null) return;
+      const end = seg.end ?? seg.start;
+      const dist = t < seg.start ? seg.start - t : t > end ? t - end : 0;
+      if (dist < bestDist) { best = i; bestDist = dist; }
+    });
+    return best;
+  };
+  const jumpTo = (e) => {
     const box = timeline.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
-    if (isFinite(audio.duration)) audio.currentTime = frac * audio.duration;
+    const d = isFinite(audio.duration) ? audio.duration : segs.at(-1)?.end;
+    const i = d ? nearestSeg(frac * d) : null;
+    if (i == null || i === jumped) return;
+    jumped = i;
+    if (stopAt != null && !audio.paused) return playSegment(i); // keep playing single lines
+    audio.currentTime = segs[i].start;
+    if (audio.paused) setActive(i); // show the line now; timeupdate keeps it in sync after
+    scrollPanesTo(i, null);
   };
   timeline.addEventListener("pointerdown", (e) => {
-    if (e.target.classList.contains("region")) return;
     dragging = true;
+    jumped = null;
     timeline.setPointerCapture(e.pointerId);
-    seekTo(e);
+    jumpTo(e);
   });
-  timeline.addEventListener("pointermove", (e) => dragging && seekTo(e));
+  timeline.addEventListener("pointermove", (e) => dragging && jumpTo(e));
   timeline.addEventListener("pointerup", () => (dragging = false));
 
   const played = body.querySelector(".played");
   const head = body.querySelector(".playhead");
   const starts = segs.map((s) => s.start ?? 0);
-  audio.addEventListener("timeupdate", () => {
+  const syncActive = () => {
+    // Binary search for the segment containing the current time.
     const t = audio.currentTime;
-    const frac = isFinite(audio.duration) ? (t / audio.duration) * 100 : 0;
-    played.style.width = head.style.left = `${frac}%`;
-    body.querySelector(".cur").textContent = fmtTime(t);
-
-    // Binary search for the segment containing t.
     let lo = 0, hi = starts.length - 1, idx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
@@ -343,6 +380,14 @@ function buildAudio(body) {
     }
     if (idx >= 0 && segs[idx].end != null && t > segs[idx].end + 0.75) idx = -1;
     if (idx !== (state.active ?? -1)) setActive(idx < 0 ? null : idx);
+  };
+  audio.addEventListener("timeupdate", () => {
+    checkStop();
+    const t = audio.currentTime;
+    const frac = isFinite(audio.duration) ? (t / audio.duration) * 100 : 0;
+    played.style.width = head.style.left = `${frac}%`;
+    body.querySelector(".cur").textContent = fmtTime(t);
+    syncActive();
     if (state.active != null) {
       const s = segs[state.active];
       const p = Math.min(1, Math.max(0, (t - s.start) / Math.max(0.01, s.end - s.start)));
@@ -351,11 +396,10 @@ function buildAudio(body) {
     }
   });
 
-  $("follow-wrap").hidden = false;
   document.addEventListener("keydown", (e) => {
     if (e.code !== "Space" || e.target.closest("input, textarea, select, button")) return;
     e.preventDefault();
-    audio.paused ? audio.play() : audio.pause();
+    togglePlayback();
   });
 }
 
@@ -367,14 +411,48 @@ function setActive(i) {
   }
   setClass("active", prev, i);
   state.active = i;
-  if (i != null && $("follow").checked && !audio.paused && state.hover == null) scrollPanesTo(i, null);
+  if (i != null && isPlaying()) scrollPanesTo(i, null);
 }
 
-function playSegment(i) {
-  const seg = state.job.segments[i];
-  if (!audio || seg?.start == null) return;
-  audio.currentTime = seg.start;
+let stopAt = null; // end time while a single line is playing; null during full playback
+
+// Play button / space: play (or pause) the whole recording from the current position.
+function togglePlayback() {
+  if (!audio.paused) return audio.pause();
+  stopAt = null;
   audio.play();
+}
+
+// Clicking a line: play just that line, then stop.
+function playSegment(i) {
+  const segs = state.job.segments;
+  const seg = segs[i];
+  if (!audio || seg?.start == null) return;
+  stopAt = seg.end ?? segs[i + 1]?.start ?? audio.duration;
+  audio.currentTime = seg.start;
+  if (audio.paused) audio.play();
+  else watchStop();
+}
+
+// Stop single-line playback once it reaches the line's end. Returns true if it stopped.
+function checkStop() {
+  if (stopAt == null || audio.paused || audio.currentTime < stopAt) return false;
+  const end = stopAt;
+  audio.pause();
+  audio.currentTime = end;
+  return true;
+}
+
+// Check every frame, since timeupdate fires only ~4×/s; timeupdate also checks, for
+// background tabs where frames are throttled.
+let stopFrame = null;
+function watchStop() {
+  cancelAnimationFrame(stopFrame);
+  const tick = () => {
+    if (stopAt == null || audio.paused || checkStop()) return;
+    stopFrame = requestAnimationFrame(tick);
+  };
+  tick();
 }
 
 // ---------------------------------------------------------------- status

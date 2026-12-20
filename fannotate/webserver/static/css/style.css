@@ -37,8 +37,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status[data-state="running"] .dot, .status[data-state="queued"] .dot { background: #e0a526; animation: pulse 1.2s infinite; }
 .status[data-state="done"] .dot { background: #3c9a5f; }
 .status[data-state="error"] .dot { background: var(--bad); }
+.autoscroll { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .usage { margin-left: auto; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
-.follow { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .banner { padding: 10px 20px; font-size: 14px; }
@@ -192,7 +192,7 @@ body.viewer { display: flex; flex-direction: column; height: 100vh; overflow: hi
 .timeline .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; left: 0; }
 .regions { position: absolute; inset: 5px 0; }
 .region { position: absolute; top: 0; bottom: 0; background: #d9d4c8; border-radius: 3px; border-right: 1px solid #eeebe4; }
-.region:hover, .region.hl { background: #e8c95a; }
+.region.hl { background: #e8c95a; }
 .region.active { background: var(--active-edge); box-shadow: none; }
 .clip { align-items: center; cursor: pointer; }
 .clip .mini { border: 0; background: #f0eee8; border-radius: 50%; width: 22px; height: 22px; font-size: 9px; cursor: pointer; color: var(--muted); flex: none; }

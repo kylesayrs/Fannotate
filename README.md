@@ -62,11 +62,11 @@ fannotate/
 
 - [ ] Improve logo
 - [ ] Clean up upload page: lay out the selection elements vertically, not horizontally, to match the verticality of the pane layouts
-- [ ] Hovering
-  - [ ] Remove hover inputs in the audio pane
-  - [ ] Disable hover auto-scrolling when audio is playing
-  - [ ] Auto-scroll to the playing segment when audio starts playing
-  - [ ] Remove the "Follow playback" option; auto-scroll to the playing segment only while playing
+- [x] Hovering
+  - [x] Remove hover inputs in the audio pane
+  - [x] Disable hover auto-scrolling when audio is playing
+  - [x] Auto-scroll to the playing segment when audio starts playing
+  - [x] Remove the "Follow playback" option; auto-scroll to the playing segment only while playing
 - [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
 - [ ] Investigate and test streaming
 - [ ] Decide on / add conditional generation: line-by-line translation/annotation conditioned on the translation/annotation of previous lines, for more coherent output
