@@ -37,6 +37,18 @@ Offline mode, for UI work without any API calls: `FANNOTATE_FAKE_LLM=1 FANNOTATE
 
 Job state and uploads are stored in `data/jobs/<id>/`.
 
+## Security
+
+Both servers spend your Claude and Google Cloud credentials, so they are locked to this machine:
+
+* They listen on `127.0.0.1` only. Don't pass `--host 0.0.0.0`.
+* They accept only loopback `Host` names, which blocks DNS rebinding. They also refuse browser requests from any other origin, including other ports on localhost, so a web page you visit cannot start jobs. To allow another host name, set `FANNOTATE_ALLOWED_HOSTS`.
+* Pages are served with a strict Content-Security-Policy, and cannot be framed.
+* `ANTHROPIC_BASE_URL` is ignored, so your `ant` login token can only go to the Anthropic API.
+* `run.sh` uses `uv run --locked`, so dependencies come only from the hashes pinned in `uv.lock`.
+
+Keep credentials out of the repo: prefer `gcloud auth application-default login` to key files. `.gitignore` excludes `.env` and common key-file names.
+
 ## Tests
 
 ```bash

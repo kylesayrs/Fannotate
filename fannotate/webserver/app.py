@@ -6,6 +6,7 @@ Run: uv run uvicorn fannotate.webserver.app:app --port 8000
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import re
 from pathlib import Path
 
 import httpx
@@ -15,7 +16,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 
 from ..config import settings
+from ..security import LocalOnlyMiddleware
 
+JOB_ID = re.compile(r"[0-9a-f]{12}")
 STATIC = Path(__file__).parent / "static"
 FORWARD_REQUEST = {"content-type", "content-length", "range", "accept", "last-event-id"}
 FORWARD_RESPONSE = {"content-type", "content-length", "content-range", "accept-ranges", "cache-control",
@@ -33,6 +36,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Fannotate", lifespan=lifespan)
+app.add_middleware(LocalOnlyMiddleware, add_headers=True)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -43,6 +47,8 @@ async def home():
 
 @app.get("/view/{job_id}")
 async def view(job_id: str):
+    if not JOB_ID.fullmatch(job_id):
+        return JSONResponse({"detail": "No such job"}, status_code=404)
     return FileResponse(STATIC / "view.html")
 
 

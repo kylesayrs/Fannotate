@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 
 from ..config import settings
+from ..security import LocalOnlyMiddleware
 from .jobs import LLM_PANES, JobStore
 from .llm import LLM
 from .pipeline import run_job
@@ -43,6 +44,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Fannotate job server", lifespan=lifespan)
+app.add_middleware(LocalOnlyMiddleware)
 
 
 def _kind_of(upload: UploadFile) -> str | None:

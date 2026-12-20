@@ -4,3 +4,13 @@ __pycache__/
 data/
 .env
 .claude/settings.local.json
+
+# Credentials: never commit these
+.env.*
+!.env.example
+*.pem
+*.key
+*-key.json
+*credentials*.json
+service-account*.json
+application_default_credentials.json
