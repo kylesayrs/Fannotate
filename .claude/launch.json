@@ -16,7 +16,9 @@
         "uvicorn",
         "fannotate.jobserver.app:app",
         "--port",
-        "8001"
+        "8001",
+        "--timeout-graceful-shutdown",
+        "3"
       ],
       "port": 8001
     },
@@ -32,7 +34,9 @@
         "uvicorn",
         "fannotate.jobserver.app:app",
         "--port",
-        "8001"
+        "8001",
+        "--timeout-graceful-shutdown",
+        "3"
       ],
       "port": 8001
     },
@@ -44,7 +48,9 @@
         "uvicorn",
         "fannotate.webserver.app:app",
         "--port",
-        "8000"
+        "8000",
+        "--timeout-graceful-shutdown",
+        "3"
       ],
       "port": 8000
     }

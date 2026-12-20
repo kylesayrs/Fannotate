@@ -113,6 +113,10 @@ function waitForSegments(id) {
       fail(ev.message);
     }
   };
+  // CONNECTING means the browser is already retrying; CLOSED (e.g. a 502 from the proxy) is final.
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED) fail("Lost the connection to the server. Reload to try again.");
+  };
   const fail = (message) => { es.close(); setBusy(false); showError(message); };
 }
 
