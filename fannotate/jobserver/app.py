@@ -30,6 +30,9 @@ store: JobStore
 llm: LLM
 _tasks: set[asyncio.Task] = set()
 
+# An idle event stream sends a comment this often, so proxies and browsers don't time the connection out.
+KEEPALIVE_SECONDS = 15.0
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -158,7 +161,7 @@ async def job_events(job_id: str, request: Request):
         if job.finished:
             return
         while True:
-            if not await store.wait(job, seen, timeout=15):
+            if not await store.wait(job, seen, timeout=KEEPALIVE_SECONDS):
                 if await request.is_disconnected():
                     return
                 yield ": keep-alive\n\n"

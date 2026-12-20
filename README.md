@@ -29,9 +29,11 @@ cp .env.example .env    # then fill it in
 Open http://127.0.0.1:8000. The web server (8000) proxies `/api/*` to the job server (8001); they can also be started on their own:
 
 ```bash
-uv run uvicorn fannotate.jobserver.app:app --port 8001
-uv run uvicorn fannotate.webserver.app:app --port 8000
+uv run uvicorn fannotate.jobserver.app:app --port 8001 --timeout-graceful-shutdown 3
+uv run uvicorn fannotate.webserver.app:app --port 8000 --timeout-graceful-shutdown 3
 ```
+
+`--timeout-graceful-shutdown` matters: an open progress stream never ends by itself, so without it the servers do not stop while any job page is open.
 
 Offline mode, for UI work without any API calls: `FANNOTATE_FAKE_LLM=1 FANNOTATE_FAKE_STT=1 ./run.sh`.
 
@@ -66,5 +68,5 @@ fannotate/
 - [ ] Improve logo
 - [ ] Clean up upload page: lay out the selection elements vertically, not horizontally, to match the verticality of the pane layouts
 - [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
-- [ ] Investigate and test streaming
+- [x] Investigate and test streaming
 - [ ] Decide on / add conditional generation: line-by-line translation/annotation conditioned on the translation/annotation of previous lines, for more coherent output
