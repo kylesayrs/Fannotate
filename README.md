@@ -63,7 +63,7 @@ fannotate/
 
 ## TODO
 
-- [ ] Improve logo
+- [x] Improve logo
 - [ ] Clean up upload page: lay out the selection elements vertically, not horizontally, to match the verticality of the pane layouts
 - [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
 - [ ] Investigate and test streaming
