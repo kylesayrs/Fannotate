@@ -39,7 +39,8 @@ class Result:
 
 # Credentials come only from the Anthropic CLI profile (`ant auth login`). The SDK checks these
 # variables before the profile, so they are removed rather than allowed to take precedence.
-_ENV_CREDENTIALS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+# ANTHROPIC_BASE_URL is removed too: whatever host it names would receive the profile's token.
+_ENV_CREDENTIALS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 
 
 def make_client() -> anthropic.AsyncAnthropic:

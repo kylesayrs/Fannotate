@@ -1,5 +1,6 @@
 const MAX_OPEN = 3;
 const jobId = location.pathname.split("/").filter(Boolean).pop();
+if (!/^[0-9a-f]{12}$/.test(jobId)) throw new Error("Invalid job id");
 const $ = (id) => document.getElementById(id);
 const panesEl = $("panes");
 
