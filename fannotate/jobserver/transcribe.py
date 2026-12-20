@@ -14,6 +14,7 @@ import asyncio
 import csv
 import json
 import logging
+import math
 import re
 import shutil
 import time
@@ -23,6 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from ..config import Settings
+from .pricing import billed_seconds
 from .segment import Segment, Word, segment_timed_transcripts, segment_words
 
 log = logging.getLogger(__name__)
@@ -210,6 +212,10 @@ class Transcriber:
             await self.delete([blob for _, blob in uploaded])
         timings["recognize"] = time.perf_counter() - t
         timings["pieces"] = len(pieces)
+        # Each Recognize request is billed separately, rounded up to a whole second.
+        ends = [start for _, start in pieces[1:]] + [duration]
+        timings["billed_seconds"] = sum(billed_seconds(end - start) for (_, start), end in zip(pieces, ends))
+        timings["requests"] = len(pieces)
         return [Piece(start, list(r.results)) for (_, start), r in zip(pieces, responses)]
 
     async def batch(self, audio: Path, duration: float, language: str, timings: dict) -> list[Piece]:
@@ -232,6 +238,8 @@ class Transcriber:
         finally:
             await self.delete([blob])
         timings["recognize"] = time.perf_counter() - t
+        timings["billed_seconds"] = billed_seconds(duration)
+        timings["requests"] = 1
         file_result = response.results[uri]
         if file_result.error and file_result.error.message:
             raise TranscriptionError(f"Google Speech-to-Text error: {file_result.error.message}")
@@ -241,10 +249,15 @@ class Transcriber:
 async def transcribe(
     path: Path, source_language: str, settings: Settings, timings: dict | None = None
 ) -> tuple[list[Segment], str | None]:
+    """Transcribe `path`. `timings` also receives the billable usage: `billed_seconds` and `requests`."""
     timings = {} if timings is None else timings
     duration = await probe_duration(path)
     if settings.fake_stt:
-        return _fake_segments(duration or 60.0), source_language or None
+        duration = duration or 60.0
+        # Synthetic usage, as if the chunked strategy had sent the whole file once.
+        timings["billed_seconds"] = billed_seconds(duration)
+        timings["requests"] = max(1, math.ceil(duration / CHUNK_MAX))
+        return _fake_segments(duration), source_language or None
 
     transcriber = Transcriber(settings)
     t0 = time.perf_counter()

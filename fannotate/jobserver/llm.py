@@ -34,7 +34,10 @@ class Result:
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read: int = 0
-    cache_write: int = 0
+    cache_write: int = 0  # all cache writes; cache_write_1h of them were written to the 1-hour cache
+    cache_write_1h: int = 0
+    model: str = ""  # the model that served the request (may differ with server-side fallbacks)
+    simulated: bool = False  # synthetic usage from FANNOTATE_FAKE_LLM
 
 
 # Credentials come only from the Anthropic CLI profile (`ant auth login`). The SDK checks these
@@ -86,20 +89,34 @@ class LLM:
             raise GenerationError("Ran out of output tokens.")
 
         u = resp.usage
+        creation = getattr(u, "cache_creation", None)
         return Result(
             text=text,
             input_tokens=u.input_tokens or 0,
             output_tokens=u.output_tokens or 0,
             cache_read=getattr(u, "cache_read_input_tokens", 0) or 0,
             cache_write=getattr(u, "cache_creation_input_tokens", 0) or 0,
+            cache_write_1h=(getattr(creation, "ephemeral_1h_input_tokens", 0) or 0) if creation else 0,
+            model=getattr(resp, "model", None) or self.settings.model,
         )
 
     async def _fake(self, system: str, user: str) -> Result:
-        """Offline stand-in for development: echoes the line after a short delay."""
+        """Offline stand-in for development: echoes the line after a short delay.
+
+        Usage is synthetic (about four characters per token, every call a cache hit) so the cost
+        display has something to show; jobs run this way are marked as simulated.
+        """
         await asyncio.sleep(random.uniform(0.2, 0.8))
         line = user.split("\n", 1)[1].split("\n\n", 1)[0] if "\n" in user else user
         if system.startswith("You are translating"):
-            return Result(text=f"⟨translated⟩ {line}")
+            text = f"⟨translated⟩ {line}"
+        else:
+            text = f"**Fake annotation.** This line says *{line[:60]}*.\n- Set `FANNOTATE_FAKE_LLM=0` for real output."
         return Result(
-            text=f"**Fake annotation.** This line says *{line[:60]}*.\n- Set `FANNOTATE_FAKE_LLM=0` for real output."
+            text=text,
+            input_tokens=len(user) // 4 + 1,
+            output_tokens=len(text) // 4 + 1,
+            cache_read=len(system) // 4,
+            model=self.settings.model,
+            simulated=True,
         )

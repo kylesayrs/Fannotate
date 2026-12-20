@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from ..config import settings
 from .jobs import LLM_PANES, JobStore
 from .llm import LLM
+from .pricing import compute_cost
 from .pipeline import run_job
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -118,7 +119,7 @@ async def list_jobs():
     jobs = sorted(store.jobs.values(), key=lambda j: j.created, reverse=True)
     return [
         {"id": j.id, "kind": j.kind, "filename": j.filename, "status": j.status, "created": j.created,
-         "panes": j.panes, "target_language": j.target_language}
+         "panes": j.panes, "target_language": j.target_language, "cost": j.cost_summary()}
         for j in jobs[:50]
     ]
 
@@ -133,6 +134,13 @@ def _get(job_id: str):
 @app.get("/jobs/{job_id}")
 async def get_job(job_id: str):
     return _get(job_id).snapshot()
+
+
+@app.get("/jobs/{job_id}/cost")
+async def get_cost(job_id: str):
+    """Itemised dollar cost of the job's API usage so far (list prices, see pricing.py)."""
+    job = _get(job_id)
+    return {"id": job.id, "filename": job.filename, "status": job.status, **compute_cost(job.billing)}
 
 
 @app.get("/jobs/{job_id}/media")

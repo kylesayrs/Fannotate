@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cost · Fannotate</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="cost-page">
+  <header class="topbar">
+    <a class="brand" href="/">Fannotate</a>
+    <a id="job-link" class="doc-title" href="#"></a>
+  </header>
+  <div id="banner" class="banner error" hidden></div>
+  <main class="cost-main">
+    <section class="card">
+      <h1>API cost</h1>
+      <div id="total" class="cost-total">…</div>
+      <p id="simulated" class="cost-note warn" hidden>Simulated: this job ran with FANNOTATE_FAKE_LLM / FANNOTATE_FAKE_STT, so the usage is synthetic and nothing was billed.</p>
+      <p id="unpriced" class="cost-note warn" hidden></p>
+      <table class="cost-table">
+        <thead>
+          <tr><th>Model</th><th>Item</th><th class="num">Quantity</th><th class="num">Rate</th><th class="num">Cost</th></tr>
+        </thead>
+        <tbody id="lines"></tbody>
+      </table>
+      <p id="sources" class="cost-note"></p>
+    </section>
+  </main>
+  <script src="/static/js/cost.js" type="module"></script>
+</body>
+</html>

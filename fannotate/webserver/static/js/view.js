@@ -53,6 +53,12 @@ function fmtTime(t) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function fmtCost(c) {
+  if (c == null) return "";
+  if (c === 0) return "$0.00";
+  return c < 0.1 ? `$${c.toFixed(4)}` : `$${c.toFixed(2)}`;
+}
+
 function fmtTokens(n) {
   return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : `${n}`;
 }
@@ -552,6 +558,16 @@ function renderStatus() {
   $("banner").hidden = job.status !== "error";
   if (job.status === "error") $("banner").textContent = job.message;
   renderUsage(job.usage);
+  renderCost(job.cost);
+}
+
+function renderCost(cost) {
+  if (!cost) return;
+  state.job.cost = cost;
+  const el = $("cost");
+  el.hidden = false;
+  el.href = `/cost/${jobId}`;
+  el.textContent = fmtCost(cost.total) + (cost.simulated ? " (simulated)" : "");
 }
 
 function renderUsage(u) {
@@ -590,12 +606,14 @@ function connect() {
         }
         build();
         renderStatus();
+        renderCost(ev.cost);
         break;
       case "item":
         job.outputs[ev.pane][ev.seg] = ev.text;
         fill(ev.pane, ev.seg);
         updateCount(ev.pane);
         renderUsage(ev.usage);
+        renderCost(ev.cost);
         break;
       case "item_error":
         job.errors[ev.pane][ev.seg] = ev.error;
@@ -605,6 +623,7 @@ function connect() {
       case "done":
         job.status = "done";
         job.usage = ev.usage;
+        if (ev.cost) job.cost = ev.cost;
         renderStatus();
         es.close();
         break;

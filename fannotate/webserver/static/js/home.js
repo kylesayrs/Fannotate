@@ -116,6 +116,17 @@ function waitForSegments(id) {
   const fail = (message) => { es.close(); setBusy(false); showError(message); };
 }
 
+function fmtCost(c) {
+  if (c === 0) return "$0.00";
+  return c < 0.1 ? `$${c.toFixed(4)}` : `$${c.toFixed(2)}`;
+}
+
+function costLink(j) {
+  if (!j.cost) return "";
+  const label = fmtCost(j.cost.total) + (j.cost.simulated ? " (simulated)" : "");
+  return ` · <a class="cost" href="/cost/${j.id}" target="_blank" rel="noopener" title="Cost breakdown">${label}</a>`;
+}
+
 async function loadRecent() {
   try {
     const resp = await fetch("/api/jobs");
@@ -126,7 +137,7 @@ async function loadRecent() {
     $("recent-list").innerHTML = jobs
       .slice(0, 10)
       .map((j) => `<li><a href="/view/${j.id}"><span class="kind ${j.kind}">${j.kind}</span>${escapeHtml(j.filename)}</a>
-        <span class="meta">${j.panes.join(" · ") || "—"}${j.panes.length ? " → " + escapeHtml(j.target_language) : ""} · ${j.status} · ${new Date(j.created * 1000).toLocaleString()}</span></li>`)
+        <span class="meta">${j.panes.join(" · ") || "—"}${j.panes.length ? " → " + escapeHtml(j.target_language) : ""} · ${j.status} · ${new Date(j.created * 1000).toLocaleString()}${costLink(j)}</span></li>`)
       .join("");
   } catch { /* job server down: the form will report it */ }
 }

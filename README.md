@@ -37,6 +37,8 @@ Offline mode, for UI work without any API calls: `FANNOTATE_FAKE_LLM=1 FANNOTATE
 
 Job state and uploads are stored in `data/jobs/<id>/`.
 
+Each job records its billable usage (Claude tokens per model and token type, Speech-to-Text audio seconds) and shows its dollar cost at list prices in the viewer and the Recent list; click it for the breakdown. Prices live in `fannotate/jobserver/pricing.py`. Jobs run in offline mode record synthetic usage and are marked "simulated".
+
 ## Tests
 
 ```bash
@@ -56,15 +58,16 @@ fannotate/
     segment.py           sentence segmentation for text and timed words
     prompts.py           cached system prompts + per-line user turns
     llm.py               Claude Messages API calls
+    pricing.py           Claude and Speech-to-Text prices, per-job cost breakdown
   webserver/
     app.py               static pages + streaming reverse proxy
-    static/              index.html, view.html, css, js (no build step)
+    static/              index.html, view.html, cost.html, css, js (no build step)
 ```
 
 ## TODO
 
 - [ ] Improve logo
 - [ ] Clean up upload page: lay out the selection elements vertically, not horizontally, to match the verticality of the pane layouts
-- [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
+- [x] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
 - [ ] Investigate and test streaming
 - [ ] Decide on / add conditional generation: line-by-line translation/annotation conditioned on the translation/annotation of previous lines, for more coherent output
