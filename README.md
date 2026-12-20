@@ -64,7 +64,7 @@ fannotate/
 ## TODO
 
 - [ ] Improve logo, lean into "fan" imagery, each pane is a segment of the fan
-- [ ] Clean up upload page: lay out the selection elements vertically, not horizontally, to match the verticality of the pane layouts
 - [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
 - [ ] Implement flash cards
 - [ ] Add log in and security for public use
+- [ ] Add audio generation from text
