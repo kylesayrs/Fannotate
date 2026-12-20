@@ -28,8 +28,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   height: 52px; padding: 0 20px;
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { font: 600 19px var(--serif); color: var(--ink); text-decoration: none; letter-spacing: .2px; }
-.brand::first-letter { color: var(--accent); }
+.brand { display: inline-flex; align-items: center; gap: 9px; flex: none; font: 600 19px var(--serif); color: var(--ink); text-decoration: none; letter-spacing: .2px; }
+.brand-mark { display: block; width: 24px; height: 24px; }
 .tagline, .doc-title { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .doc-title { color: var(--ink); font-weight: 500; flex: 0 1 auto; min-width: 0; }
 .status { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
