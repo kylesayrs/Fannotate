@@ -45,14 +45,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .banner.error { background: #fbe9e7; color: var(--bad); border-bottom: 1px solid #f2c9c4; }
 
 /* ------------------------------------------------------------ home */
-.home-main { max-width: 760px; margin: 36px auto 60px; padding: 0 20px; display: grid; gap: 24px; }
+.home-main { max-width: 880px; margin: 36px auto 60px; padding: 0 20px; display: grid; gap: 24px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 28px 30px; }
 .card h1 { font: 600 26px var(--serif); margin: 0 0 20px; }
 .card h2 { font: 600 18px var(--serif); margin: 0 0 12px; }
 .field { display: grid; gap: 6px; margin-bottom: 20px; }
 .field.dim { opacity: .5; }
 .label { font-weight: 600; font-size: 14px; }
-.label small, .check small { font-weight: 400; color: var(--muted); }
+.label small { font-weight: 400; color: var(--muted); }
 .hint { color: var(--muted); font-size: 12.5px; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
 input[type="text"], input:not([type]), textarea, select {
@@ -76,8 +76,47 @@ textarea { resize: vertical; }
 .dropzone input { display: none; }
 .dz-icon { font-size: 28px; color: var(--accent); }
 
-.checks { display: flex; flex-wrap: wrap; gap: 8px 22px; }
-.check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.generate { display: grid; gap: 8px; }
+.generate textarea:disabled { background: #f7f6f2; cursor: not-allowed; }
+.soon {
+  font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .5px; padding: 2px 6px;
+  border-radius: 4px; margin-right: 6px; background: var(--accent-soft); color: var(--accent);
+}
+
+/* Pane setup: one column per pane that will be generated, like the viewer. The open one grows to show its options. */
+.setup-panes { display: flex; gap: 10px; min-height: 270px; }
+.spane {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px;
+  background: #fcfbf8; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  transition: flex .2s ease, background .15s, border-color .15s; text-align: left;
+}
+.spane:hover { border-color: #cfcabe; background: #fff; }
+.spane:focus-visible { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.spane.static { flex: .8 1 0; cursor: default; background: #f7f6f2; }
+.spane.static:hover { border-color: var(--line); background: #f7f6f2; }
+.spane.open { flex: 2.6 1 0; cursor: default; background: var(--surface); border-color: var(--accent); box-shadow: 0 1px 0 var(--accent-soft); }
+.spane.off:not(.open) .spane-summary, .spane.off:not(.open) h3 { color: var(--muted); }
+.spane[hidden] { display: none; }
+.spane-head { display: flex; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.spane.open .spane-head { cursor: pointer; }
+.spane-head h3 { margin: 0; flex: 1; min-width: 0; font: 600 15px var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spane:not(.open) .spane-head .state { display: none; }
+.spane-head .state { font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+.spane:not(.off) .spane-head .state { color: #3c9a5f; }
+.spane-summary { font-size: 13.5px; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.spane-summary strong { font: 600 15px var(--serif); }
+.spane-summary .sub { color: var(--muted); font-size: 12.5px; }
+.spane-summary .prompt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; }
+.spane.open .spane-summary { display: none; }
+.spane-options { display: none; gap: 6px; align-content: start; }
+.spane.open .spane-options { display: grid; }
+.spane-options .label { margin-top: 8px; }
+.spane-options select:disabled, .spane-options textarea:disabled { opacity: .5; }
+.switch { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 500; }
+@media (max-width: 640px) {
+  .setup-panes { flex-direction: column; min-height: 0; }
+}
+
 input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
 
 .actions { display: flex; align-items: center; gap: 16px; }

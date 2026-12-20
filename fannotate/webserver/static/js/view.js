@@ -63,7 +63,7 @@ function paneDefs(job) {
     ? [{ key: "audio", title: "Audio" }, { key: "transcription", title: "Transcription" }]
     : [{ key: "original", title: "Original" }];
   if (job.panes.includes("translation")) defs.push({ key: "translation", title: `Translation · ${job.target_language}` });
-  if (job.panes.includes("annotation")) defs.push({ key: "annotation", title: "Annotation" });
+  if (job.panes.includes("annotation")) defs.push({ key: "annotation", title: `Annotation · ${job.annotation_language || job.target_language}` });
   return defs;
 }
 

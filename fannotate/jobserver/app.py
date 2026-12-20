@@ -63,14 +63,16 @@ async def create_job(
     target_language: str = Form("English"),
     source_language: str = Form(""),
     context: str = Form(""),
+    annotation_language: str = Form(""),
 ):
     requested = [p.strip() for p in panes.split(",") if p.strip()]
     bad = [p for p in requested if p not in LLM_PANES]
     if bad:
         raise HTTPException(400, f"Unknown pane(s): {', '.join(bad)}")
     requested = [p for p in LLM_PANES if p in requested]  # canonical order
-    if requested and not target_language.strip():
-        raise HTTPException(400, "Choose a target language.")
+    if "translation" in requested and not target_language.strip():
+        raise HTTPException(400, "Choose a language to translate into.")
+    annotation_language = annotation_language.strip() or target_language.strip() or "English"
 
     if file is not None and file.filename:
         kind = _kind_of(file)
@@ -89,6 +91,7 @@ async def create_job(
         target_language=target_language.strip(),
         source_language=source_language.strip(),
         context=context.strip(),
+        annotation_language=annotation_language,
     )
     job_dir = store.dir(job)
     if kind == "audio":
@@ -118,7 +121,8 @@ async def list_jobs():
     jobs = sorted(store.jobs.values(), key=lambda j: j.created, reverse=True)
     return [
         {"id": j.id, "kind": j.kind, "filename": j.filename, "status": j.status, "created": j.created,
-         "panes": j.panes, "target_language": j.target_language}
+         "panes": j.panes, "target_language": j.target_language,
+         "annotation_language": j.annotation_language or j.target_language}
         for j in jobs[:50]
     ]
 

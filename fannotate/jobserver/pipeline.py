@@ -125,7 +125,8 @@ async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> N
 
     if "annotation" in job.panes:
         system = prompts.annotation_system(
-            segments, job.kind, job.target_language, job.context, has_translation=want_translation
+            segments, job.kind, job.annotation_language or job.target_language, job.context,
+            has_translation=want_translation,
         )
 
         async def annotation_user(i: int) -> str:

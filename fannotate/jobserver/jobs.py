@@ -24,9 +24,10 @@ class Job:
     kind: str  # "audio" | "text"
     filename: str
     panes: list[str]  # LLM panes requested: subset of LLM_PANES
-    target_language: str
+    target_language: str  # translation language
     source_language: str
-    context: str
+    context: str  # reader's prompt for the annotation
+    annotation_language: str = ""  # empty: same as target_language (jobs made before this field existed)
     created: float = field(default_factory=time.time)
     status: str = "queued"  # queued | running | done | error
     stage: str = "queued"
@@ -58,6 +59,7 @@ class Job:
             "target_language": self.target_language,
             "source_language": self.source_language,
             "context": self.context,
+            "annotation_language": self.annotation_language or self.target_language,
             "created": self.created,
             "status": self.status,
             "stage": self.stage,
