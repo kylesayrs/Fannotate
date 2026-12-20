@@ -4,6 +4,9 @@ Upload audio or text and get side-by-side, line-aligned panes: original (with an
 
 See [PLAN.md](PLAN.md) for the architecture and pipeline design.
 
+<img width="1440" height="790" alt="three_section_example" src="https://github.com/user-attachments/assets/0407a6a0-a985-423d-bd6d-bdf6791eb90d" />
+<img width="1440" height="792" alt="two_section_example" src="https://github.com/user-attachments/assets/a00d5b80-8a54-40fb-a97e-3e6cb00a1fc7" />
+
 ## Setup
 
 ```bash
