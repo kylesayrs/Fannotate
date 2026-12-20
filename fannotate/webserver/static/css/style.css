@@ -45,7 +45,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .banner.error { background: #fbe9e7; color: var(--bad); border-bottom: 1px solid #f2c9c4; }
 
 /* ------------------------------------------------------------ home */
-.home-main { max-width: 760px; margin: 36px auto 60px; padding: 0 20px; display: grid; gap: 24px; }
+/* The form is one vertical column, like a single viewer pane. */
+.home-main { max-width: 560px; margin: 36px auto 60px; padding: 0 20px; display: grid; gap: 24px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 28px 30px; }
 .card h1 { font: 600 26px var(--serif); margin: 0 0 20px; }
 .card h2 { font: 600 18px var(--serif); margin: 0 0 12px; }
@@ -54,19 +55,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .label { font-weight: 600; font-size: 14px; }
 .label small, .check small { font-weight: 400; color: var(--muted); }
 .hint { color: var(--muted); font-size: 12.5px; }
-.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
 input[type="text"], input:not([type]), textarea, select {
   width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fdfcfa;
 }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 textarea { resize: vertical; }
 
-.source-tabs { display: flex; gap: 4px; margin-bottom: 4px; }
+.source-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; padding: 3px; border-radius: 9px; background: #f3f1ec; }
 .tab { border: 0; background: none; padding: 6px 12px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 500; }
 .tab.active { background: var(--accent-soft); color: var(--accent); }
 
 .dropzone {
-  display: flex; align-items: center; gap: 16px; padding: 26px 22px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 28px 22px; cursor: pointer;
   border: 1.5px dashed #cfcabe; border-radius: var(--radius); background: #fcfbf8; color: var(--muted);
   transition: border-color .15s, background .15s;
 }
@@ -76,11 +76,12 @@ textarea { resize: vertical; }
 .dropzone input { display: none; }
 .dz-icon { font-size: 28px; color: var(--accent); }
 
-.checks { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.checks { display: flex; flex-direction: column; gap: 8px; }
 .check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
 
-.actions { display: flex; align-items: center; gap: 16px; }
+.actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.actions .error:empty { display: none; }
 button.primary {
   background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 22px;
   font-weight: 600; cursor: pointer;
