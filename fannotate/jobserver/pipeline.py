@@ -11,7 +11,7 @@ from ..config import Settings
 from . import prompts
 from .jobs import Job, JobStore
 from .llm import LLM, GenerationError
-from .segment import segment_text
+from .segment import Segment, segment_text
 from .transcribe import TranscriptionError, transcribe
 
 log = logging.getLogger(__name__)
@@ -94,6 +94,20 @@ def _fail(store: JobStore, job: Job, message: str) -> None:
     store.publish(job, {"type": "error", "message": message}, save_now=True)
 
 
+def runs(n: int, run: int) -> list[range]:
+    """Split lines 0..n-1 into consecutive runs of at most `run` lines (0 = one run of everything)."""
+    size = n if run <= 0 else run
+    return [range(start, min(start + size, n)) for start in range(0, n, max(size, 1))]
+
+
+def previous_outputs(
+    job: Job, pane: str, i: int, run_start: int, window: int
+) -> list[tuple[Segment, str]]:
+    """Outputs of up to `window` lines before line i in its run, oldest first; failed lines are left out."""
+    out = job.outputs[pane]
+    return [(job.segments[j], out[j]) for j in range(max(run_start, i - window), i) if out[j]]
+
+
 async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
     segments = job.segments
     n = len(segments)
@@ -104,12 +118,17 @@ async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> N
     want_translation = "translation" in job.panes
     abort = Abort()
     tasks: list[Awaitable[None]] = []
+    window = settings.conditioning_window
+    line_runs = runs(n, settings.conditioning_run)
+    run_start = [r.start for r in line_runs for _ in r]
 
     if want_translation:
-        system = prompts.translation_system(segments, job.kind, job.target_language)
+        cond_t = settings.conditioned("translation")
+        system = prompts.translation_system(segments, job.kind, job.target_language, conditioned=cond_t)
 
         async def translation_user(i: int) -> str:
-            return prompts.translation_user(segments[i])
+            prev = previous_outputs(job, "translation", i, run_start[i], window) if cond_t else None
+            return prompts.translation_user(segments[i], prev)
 
         def on_translation(i: int, text: str | None) -> None:
             if not translations[i].done():
@@ -117,24 +136,27 @@ async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> N
 
         tasks.append(
             run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "translation", system, translation_user,
-                     settings.translation_effort, on_translation)
+                     settings.translation_effort, on_translation, line_runs if cond_t else None)
         )
     else:
         for f in translations:
             f.set_result(None)
 
     if "annotation" in job.panes:
+        cond_a = settings.conditioned("annotation")
         system = prompts.annotation_system(
-            segments, job.kind, job.target_language, job.context, has_translation=want_translation
+            segments, job.kind, job.target_language, job.context, has_translation=want_translation, conditioned=cond_a
         )
 
         async def annotation_user(i: int) -> str:
             # Waits for this line's translation only, so both panes stream side by side.
             translation = await translations[i]
-            return prompts.annotation_user(segments[i], translation, job.target_language)
+            prev = previous_outputs(job, "annotation", i, run_start[i], window) if cond_a else None
+            return prompts.annotation_user(segments[i], translation, job.target_language, prev)
 
         tasks.append(
-            run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "annotation", system, annotation_user, settings.annotation_effort)
+            run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "annotation", system, annotation_user,
+                     settings.annotation_effort, None, line_runs if cond_a else None)
         )
 
     await asyncio.gather(*tasks)
@@ -153,12 +175,14 @@ async def run_pane(
     build_user: Callable[[int], Awaitable[str]],
     effort: str,
     on_result: Callable[[int, str | None], None] | None = None,
+    sequential_runs: list[range] | None = None,
 ) -> None:
     """Generate one pane line by line.
 
     The first line runs alone so its request writes the prompt cache; the rest then fan out
     concurrently and read it. (Requests sent before the first one has written the cache all miss.)
-    `build_user` is the hook for future conditional generation: it may await other lines' outputs.
+    With `sequential_runs` (conditional generation), lines within each run go strictly in order, so
+    `build_user` can read the previous lines' outputs; the runs themselves go in parallel.
     A fatal error (auth, billing) on any line sets `abort`, and lines not yet sent are skipped.
     """
 
@@ -190,5 +214,13 @@ async def run_pane(
             if on_result:
                 on_result(i, text)
 
+    async def in_order(lines: range) -> None:
+        for i in lines:
+            if i != 0:
+                await one(i)
+
     await one(0)
-    await asyncio.gather(*(one(i) for i in range(1, len(job.segments))))
+    if sequential_runs is None:
+        await asyncio.gather(*(one(i) for i in range(1, len(job.segments))))
+    else:
+        await asyncio.gather(*(in_order(r) for r in sequential_runs))

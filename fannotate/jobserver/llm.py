@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import random
+import re
 from dataclasses import dataclass
 
 import anthropic
@@ -97,7 +98,9 @@ class LLM:
     async def _fake(self, system: str, user: str) -> Result:
         """Offline stand-in for development: echoes the line after a short delay."""
         await asyncio.sleep(random.uniform(0.2, 0.8))
-        line = user.split("\n", 1)[1].split("\n\n", 1)[0] if "\n" in user else user
+        # The current line follows "Line N:"; anything before it is the previous lines' outputs.
+        m = re.search(r"^Line \d+:\n(.*?)(?:\n\n|\Z)", user, re.M | re.S)
+        line = m.group(1) if m else user
         if system.startswith("You are translating"):
             return Result(text=f"⟨translated⟩ {line}")
         return Result(

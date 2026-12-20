@@ -19,6 +19,20 @@ def _bool(name: str, default: bool) -> bool:
     return val.strip().lower() in {"1", "true", "yes", "on"}
 
 
+CONDITIONING_MODES = ("off", "translation", "annotation", "both")
+
+
+def _conditioning(val: str) -> str:
+    v = val.strip().lower()
+    if v in {"0", "false", "no", "none", ""}:
+        return "off"
+    if v in {"1", "true", "yes", "on"}:
+        return "both"
+    if v not in CONDITIONING_MODES:
+        raise ValueError(f"FANNOTATE_CONDITIONAL_GENERATION must be one of {', '.join(CONDITIONING_MODES)}; got {val!r}")
+    return v
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = Path(os.environ.get("FANNOTATE_DATA_DIR", ROOT / "data"))
@@ -31,6 +45,17 @@ class Settings:
     fallbacks: bool = _bool("FANNOTATE_FALLBACKS", True)
     concurrency: int = int(os.environ.get("FANNOTATE_CONCURRENCY", "16"))  # parallel calls per pane
     fake_llm: bool = _bool("FANNOTATE_FAKE_LLM", False)
+
+    # Conditional generation: which panes see their own previous lines' outputs.
+    # off | translation | annotation | both. A conditioned pane runs line by line within each run of
+    # `conditioning_run` consecutive lines (runs go in parallel); each line sees up to
+    # `conditioning_window` earlier outputs from its run. See PLAN.md → Conditional generation.
+    conditional_generation: str = _conditioning(os.environ.get("FANNOTATE_CONDITIONAL_GENERATION", "translation"))
+    conditioning_window: int = int(os.environ.get("FANNOTATE_CONDITIONING_WINDOW", "3"))
+    conditioning_run: int = int(os.environ.get("FANNOTATE_CONDITIONING_RUN", "8"))  # 0 = whole document
+
+    def conditioned(self, pane: str) -> bool:
+        return self.conditioning_window > 0 and self.conditional_generation in (pane, "both")
 
     # Google Speech-to-Text v2
     gcp_project: str | None = os.environ.get("GOOGLE_CLOUD_PROJECT")
