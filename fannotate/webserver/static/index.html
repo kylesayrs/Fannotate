@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fannotate</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="home">
+  <header class="topbar">
+    <a class="brand" href="/">Fannotate</a>
+    <span class="tagline">Line-by-line transcription, translation and annotation</span>
+  </header>
+
+  <main class="home-main">
+    <form id="job-form" class="card" autocomplete="off">
+      <h1>New annotation</h1>
+
+      <section class="field">
+        <div class="source-tabs" role="tablist">
+          <button type="button" class="tab active" data-source="file" role="tab">Upload a file</button>
+          <button type="button" class="tab" data-source="paste" role="tab">Paste text</button>
+        </div>
+        <label id="dropzone" class="dropzone" data-source-panel="file">
+          <input id="file" name="file" type="file" accept="audio/*,video/mp4,video/webm,.txt,.md,.lrc,.srt,text/plain">
+          <span class="dz-icon" aria-hidden="true">⇪</span>
+          <span id="dz-text"><strong>Drop audio or a text file here</strong><br>or click to choose (mp3, wav, m4a, flac, ogg, txt…)</span>
+        </label>
+        <textarea id="paste" data-source-panel="paste" hidden rows="10" placeholder="Paste lyrics, a poem, an article…"></textarea>
+      </section>
+
+      <section class="field">
+        <span class="label">Panes to generate</span>
+        <div class="checks">
+          <label class="check" id="transcription-check" hidden>
+            <input type="checkbox" checked disabled> Transcription <small>(always on for audio)</small>
+          </label>
+          <label class="check"><input type="checkbox" name="pane" value="translation" checked> Translation</label>
+          <label class="check"><input type="checkbox" name="pane" value="annotation" checked> Annotation</label>
+        </div>
+      </section>
+
+      <div class="row">
+        <section class="field">
+          <label class="label" for="target_language">Translate into</label>
+          <input id="target_language" name="target_language" list="languages" value="English" required>
+          <small class="hint">Annotations are written in this language too.</small>
+        </section>
+        <section class="field" id="source-language-field" hidden>
+          <label class="label" for="source_language">Spoken language <small>(optional)</small></label>
+          <input id="source_language" name="source_language" placeholder="Auto-detect, or e.g. es-ES, ja-JP">
+          <small class="hint">BCP-47 code; helps transcription accuracy.</small>
+        </section>
+      </div>
+      <datalist id="languages">
+        <option>English</option><option>Spanish</option><option>French</option><option>German</option>
+        <option>Italian</option><option>Portuguese</option><option>Japanese</option><option>Korean</option>
+        <option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Russian</option>
+        <option>Arabic</option><option>Hindi</option><option>Turkish</option><option>Dutch</option>
+        <option>Polish</option><option>Vietnamese</option><option>Indonesian</option><option>Hebrew</option>
+      </datalist>
+
+      <section class="field" id="context-field">
+        <label class="label" for="context">Context for the annotation <small>(optional)</small></label>
+        <textarea id="context" name="context" rows="3" placeholder="e.g. A 1970s Brazilian protest song; I'm an intermediate learner interested in slang and grammar."></textarea>
+      </section>
+
+      <div class="actions">
+        <button id="submit" class="primary" type="submit">Annotate</button>
+        <span id="form-error" class="error" role="alert"></span>
+      </div>
+
+      <div id="progress" class="progress" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="progress-text">Uploading…</span>
+      </div>
+    </form>
+
+    <section id="recent" class="card recent" hidden>
+      <h2>Recent</h2>
+      <ul id="recent-list"></ul>
+    </section>
+  </main>
+
+  <script src="/static/js/home.js" type="module"></script>
+</body>
+</html>
