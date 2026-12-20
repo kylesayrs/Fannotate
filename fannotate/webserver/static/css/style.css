@@ -37,7 +37,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status[data-state="running"] .dot, .status[data-state="queued"] .dot { background: #e0a526; animation: pulse 1.2s infinite; }
 .status[data-state="done"] .dot { background: #3c9a5f; }
 .status[data-state="error"] .dot { background: var(--bad); }
-.autoscroll { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.scroll-on-hover { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .usage { margin-left: auto; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
 @keyframes pulse { 50% { opacity: .35; } }
 

@@ -173,8 +173,52 @@ function togglePane(key) {
     state.open.push(key);
     while (state.open.length > MAX_OPEN) state.open.shift(); // collapse the pane opened longest ago
   }
+  const anchor = alignAnchor(key);
   applyOpen();
+  // Opening or closing a pane changes the others' widths (so their line wrapping): line every open
+  // pane up again on the anchor line, at the height it had before. Panes animate their width
+  // (.pane flex transition), so line up now and again as each pane's animation ends.
+  pendingAnchor = anchor;
+  clearTimeout(anchorTimer);
+  if (!anchor) return;
+  realign();
+  anchorTimer = setTimeout(() => { realign(); pendingAnchor = null; }, 1000);
 }
+let pendingAnchor = null, anchorTimer = null;
+const realign = () => pendingAnchor && alignPanesOn(pendingAnchor.i, pendingAnchor.y, null, false);
+panesEl.addEventListener("transitionend", (e) => {
+  if (e.target.classList?.contains("pane") && e.propertyName.startsWith("flex")) realign();
+});
+
+// Before panes open or close: which line to keep lined up, and at what height on screen.
+// The reference is an open pane other than the one being toggled, the audio pane last.
+function alignAnchor(toggled) {
+  const refs = [...panesEl.querySelectorAll(".pane:not(.collapsed)")]
+    .filter((p) => p.dataset.pane !== toggled && state.open.includes(p.dataset.pane))
+    .sort((a, b) => (a.dataset.pane === "audio") - (b.dataset.pane === "audio"));
+  const scroller = refs[0]?.querySelector(".scroller");
+  if (!scroller) return null;
+  const box = scroller.getBoundingClientRect();
+  const mid = box.top + box.height / 2;
+  const playing = audio != null && !audio.paused;
+  let i = playing ? state.active : state.hover ?? state.active;
+  if (i == null) {
+    // Nothing playing or hovered: the line nearest the middle of the reference pane.
+    let best = Infinity;
+    scroller.querySelectorAll("[data-seg]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      const d = Math.abs(r.top + r.height / 2 - mid);
+      if (d < best) { best = d; i = Number(el.dataset.seg); }
+    });
+  }
+  const el = i == null ? null : scroller.querySelector(`[data-seg="${i}"]`);
+  if (!el) return null;
+  if (playing) return { i, y: mid }; // playback keeps its line in the middle
+  const r = el.getBoundingClientRect();
+  const y = r.top + r.height / 2;
+  return { i, y: y >= box.top && y <= box.bottom ? y : mid };
+}
+
 
 function applyOpen() {
   panesEl.querySelectorAll(".pane").forEach((pane) => {
@@ -184,8 +228,6 @@ function applyOpen() {
     btn.textContent = open ? "‹" : "›";
     btn.title = open ? "Collapse" : "Expand";
   });
-  const seg = state.hover ?? state.active;
-  if (seg != null) scrollPanesTo(seg, null, false);
 }
 
 // ---------------------------------------------------------------- hover / highlight sync
@@ -211,15 +253,59 @@ function scrollPanesTo(i, exceptPane, smooth = true) {
   });
 }
 
-// Full playback (play button / space) drives auto-scrolling; playing a single clicked line does not.
-const isPlaying = () => audio != null && !audio.paused && stopAt == null;
+// Scroll line i in every open pane (but exceptPane) so its middle sits at height y on screen, so
+// the panes line up across. Near the start or end of a list a pane can't scroll that far and the
+// line stays where scrolling stops.
+function alignPanesOn(i, y, exceptPane = null, smooth = true) {
+  panesEl.querySelectorAll(".pane:not(.collapsed)").forEach((pane) => {
+    if (pane === exceptPane) return;
+    const scroller = pane.querySelector(".scroller");
+    const el = scroller?.querySelector(`[data-seg="${i}"]`);
+    if (!el) return;
+    const box = scroller.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    // A line taller than the pane is aligned to the pane's top instead, so its start stays visible.
+    const offset = r.height < box.height ? r.top + r.height / 2 - y : r.top - box.top - 16;
+    scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: smooth ? "smooth" : "auto" });
+  });
+}
 
-// "Auto scroll" only decides whether hovering a line scrolls the other panes to it.
-const autoScroll = $("autoscroll");
-autoScroll.checked = localStorage.getItem("fannotate.autoscroll") !== "0";
-autoScroll.addEventListener("change", () => {
-  localStorage.setItem("fannotate.autoscroll", autoScroll.checked ? "1" : "0");
-  if (!autoScroll.checked) clearTimeout(hoverTimer);
+// Playback: line i goes to the middle of the text panes. The audio pane's list starts lower
+// (below the player), so it uses the same height rather than its own middle.
+function centerPanesOn(i, smooth = true) {
+  const scrollers = [...panesEl.querySelectorAll(".pane:not(.collapsed) .scroller")];
+  const ref = scrollers.find((s) => !s.closest('[data-pane="audio"]')) ?? scrollers[0];
+  if (!ref) return;
+  const box = ref.getBoundingClientRect();
+  alignPanesOn(i, box.top + box.height / 2, null, smooth);
+}
+
+// Hover: the other panes line up line i with the hovered line, which stays put under the pointer.
+function alignWithHovered(i, pane) {
+  const el = pane?.querySelector(`.scroller [data-seg="${i}"]`);
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  alignPanesOn(i, r.top + r.height / 2, pane);
+}
+
+// Any playback, full or a single line: it owns scrolling, so hovering doesn't scroll during it.
+const isPlaying = () => audio != null && !audio.paused;
+
+// While any playback runs, keep the playing line centred in every pane, hovering or not.
+// Returns whether audio is playing.
+function followPlayback(i) {
+  if (!audio || audio.paused) return false;
+  if (i == null) return true;
+  centerPanesOn(i);
+  return true;
+}
+
+// "Scroll on hover" only decides whether hovering a line scrolls the other panes to line up with it.
+const scrollOnHover = $("scroll-on-hover");
+scrollOnHover.checked = localStorage.getItem("fannotate.scrollOnHover") !== "0";
+scrollOnHover.addEventListener("change", () => {
+  localStorage.setItem("fannotate.scrollOnHover", scrollOnHover.checked ? "1" : "0");
+  if (!scrollOnHover.checked) clearTimeout(hoverTimer);
 });
 
 let hoverTimer = null;
@@ -229,8 +315,8 @@ function setHover(i, pane) {
   state.hover = i;
   clearTimeout(hoverTimer);
   // While audio plays, playback owns scrolling: hovering only highlights.
-  if (i != null && autoScroll.checked && !isPlaying())
-    hoverTimer = setTimeout(() => autoScroll.checked && !isPlaying() && scrollPanesTo(i, pane), 120);
+  if (i != null && scrollOnHover.checked && !isPlaying())
+    hoverTimer = setTimeout(() => scrollOnHover.checked && !isPlaying() && alignWithHovered(i, pane), 120);
 }
 panesEl.addEventListener("mouseover", (e) => {
   // The audio pane only shows highlights; hovering it is not an input.
@@ -312,10 +398,10 @@ function buildAudio(body) {
   audio.addEventListener("play", () => {
     play.textContent = "❚❚";
     play.setAttribute("aria-label", "Pause");
-    if (stopAt != null) return watchStop();
-    clearTimeout(hoverTimer);
+    if (stopAt != null) watchStop();
+    else clearTimeout(hoverTimer);
     syncActive();
-    if (state.active != null) scrollPanesTo(state.active, null);
+    followPlayback(state.active);
   });
   audio.addEventListener("pause", () => {
     play.textContent = "▶";
@@ -356,7 +442,7 @@ function buildAudio(body) {
     if (stopAt != null && !audio.paused) return playSegment(i); // keep playing single lines
     audio.currentTime = segs[i].start;
     if (audio.paused) setActive(i); // show the line now; timeupdate keeps it in sync after
-    scrollPanesTo(i, null);
+    if (!followPlayback(i)) scrollPanesTo(i, null);
   };
   timeline.addEventListener("pointerdown", (e) => {
     dragging = true;
@@ -411,7 +497,7 @@ function setActive(i) {
   }
   setClass("active", prev, i);
   state.active = i;
-  if (i != null && isPlaying()) scrollPanesTo(i, null);
+  followPlayback(i);
 }
 
 let stopAt = null; // end time while a single line is playing; null during full playback
@@ -431,7 +517,7 @@ function playSegment(i) {
   stopAt = seg.end ?? segs[i + 1]?.start ?? audio.duration;
   audio.currentTime = seg.start;
   if (audio.paused) audio.play();
-  else watchStop();
+  else { watchStop(); followPlayback(i); }
 }
 
 // Stop single-line playback once it reaches the line's end. Returns true if it stopped.
