@@ -39,6 +39,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status[data-state="error"] .dot { background: var(--bad); }
 .scroll-on-hover { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .usage { margin-left: auto; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.topbar .cost { font: 600 12.5px var(--mono); color: var(--accent); text-decoration: none; white-space: nowrap;
+  padding: 2px 7px; border: 1px solid var(--accent-soft); border-radius: 6px; }
+.topbar .cost:hover { background: var(--accent-soft); }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .banner { padding: 10px 20px; font-size: 14px; }
@@ -101,6 +104,20 @@ button.primary:disabled { opacity: .55; cursor: default; }
 .recent a { color: var(--ink); text-decoration: none; font-weight: 500; }
 .recent a:hover { color: var(--accent); }
 .recent .meta { color: var(--muted); font-size: 12.5px; }
+.recent .meta a.cost { font-weight: 400; font-family: var(--mono); color: var(--accent); }
+.recent .meta a.cost:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------ cost page */
+.cost-main { max-width: 900px; margin: 36px auto 60px; padding: 0 20px; }
+.cost-total { font: 600 34px var(--serif); margin: 4px 0 2px; }
+.cost-note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.cost-note.warn { color: var(--bad); }
+.cost-table { width: 100%; border-collapse: collapse; margin-top: 22px; font-size: 14px; }
+.cost-table th, .cost-table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+.cost-table th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+.cost-table td.num, .cost-table th.num { text-align: right; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.cost-table tr.subtotal td { font-weight: 600; background: #faf9f6; }
+.cost-table tr.service td { font-weight: 600; padding-top: 16px; border-bottom: 0; }
 .kind { font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .5px; padding: 2px 6px; border-radius: 4px; margin-right: 8px; background: #eceae4; color: var(--muted); }
 .kind.audio { background: #e3effc; color: #2f5f9b; }
 

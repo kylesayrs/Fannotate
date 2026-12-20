@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import pricing
 from .segment import Segment
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,11 @@ class Job:
     usage: dict[str, int] = field(
         default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "requests": 0}
     )
+    # Billable usage by service, for cost reporting (see pricing.compute_cost):
+    #   claude: {price key (model): {input, output, cache_read, cache_write_5m, cache_write_1h, requests}}
+    #   stt:    {"<strategy>/<model>": {model, strategy, seconds (billed), requests}}
+    #   simulated: True if any of it came from FANNOTATE_FAKE_LLM / FANNOTATE_FAKE_STT
+    billing: dict[str, Any] = field(default_factory=pricing.empty_billing)
 
     # runtime only
     events: list[dict] = field(default_factory=list, repr=False)
@@ -48,6 +54,33 @@ class Job:
     @property
     def finished(self) -> bool:
         return self.status in ("done", "error")
+
+    def record_claude(self, result: Any, *, simulated: bool = False) -> None:
+        """Add one Messages API response's usage (an llm.Result)."""
+        prompt = result.input_tokens + result.cache_read + result.cache_write
+        key = pricing.claude_price_key(result.model or "unknown", prompt)
+        u = self.billing["claude"].setdefault(
+            key, {"input": 0, "output": 0, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0, "requests": 0}
+        )
+        u["input"] += result.input_tokens
+        u["output"] += result.output_tokens
+        u["cache_read"] += result.cache_read
+        u["cache_write_5m"] += result.cache_write - result.cache_write_1h
+        u["cache_write_1h"] += result.cache_write_1h
+        u["requests"] += 1
+        self.billing["simulated"] = self.billing.get("simulated", False) or simulated
+
+    def record_stt(self, strategy: str, model: str, seconds: float, requests: int, *, simulated: bool = False) -> None:
+        u = self.billing["stt"].setdefault(
+            f"{strategy}/{model}", {"model": model, "strategy": strategy, "seconds": 0, "requests": 0}
+        )
+        u["seconds"] += seconds
+        u["requests"] += requests
+        self.billing["simulated"] = self.billing.get("simulated", False) or simulated
+
+    def cost_summary(self) -> dict[str, Any]:
+        """Total dollar cost so far, for the views; the itemised version is pricing.compute_cost."""
+        return {"total": pricing.total_cost(self.billing), "simulated": bool(self.billing.get("simulated"))}
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -68,11 +101,14 @@ class Job:
             "outputs": self.outputs,
             "errors": self.errors,
             "usage": self.usage,
+            "billing": self.billing,
+            "cost": self.cost_summary(),
         }
 
     def to_disk(self) -> dict[str, Any]:
         d = self.snapshot()
         d.pop("has_media")
+        d.pop("cost")
         d["media_path"] = self.media_path
         d["media_type"] = self.media_type
         return d

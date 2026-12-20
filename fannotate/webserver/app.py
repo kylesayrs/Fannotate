@@ -46,6 +46,11 @@ async def view(job_id: str):
     return FileResponse(STATIC / "view.html")
 
 
+@app.get("/cost/{job_id}")
+async def cost(job_id: str):
+    return FileResponse(STATIC / "cost.html")
+
+
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "DELETE"])
 async def proxy(path: str, request: Request):
     headers = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_REQUEST}

@@ -18,6 +18,7 @@ The browser never talks to Google or Anthropic directly; all keys live in the jo
 | `POST` | `/jobs` | multipart: `file` or `text`, `panes`, `target_language`, `source_language`, `context` → `{id}` |
 | `GET` | `/jobs/{id}` | full JSON snapshot |
 | `GET` | `/jobs/{id}/events` | SSE: one `snapshot` event, then incremental events (`status`, `segments`, `item`, `item_error`, `done`, `error`) |
+| `GET` | `/jobs/{id}/cost` | itemised dollar cost of the job's usage (Claude tokens per model, STT seconds) at the list prices in `pricing.py` |
 | `GET` | `/jobs/{id}/media` | original audio, with HTTP range support for seeking |
 
 Every job keeps an append-only event log, so a client that connects late (or reconnects) gets a snapshot plus every event after it, with no gaps.

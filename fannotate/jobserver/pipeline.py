@@ -49,7 +49,13 @@ async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> No
         # 1. Segments
         if job.kind == "audio":
             _stage(store, job, "transcribing", "Transcribing audio…")
-            segments, language = await transcribe(Path(job.media_path), job.source_language, settings)
+            stt: dict = {}
+            try:
+                segments, language = await transcribe(Path(job.media_path), job.source_language, settings, stt)
+            finally:
+                if "billed_seconds" in stt:
+                    job.record_stt(settings.stt_strategy, settings.stt_model, stt["billed_seconds"], stt["requests"],
+                                   simulated=settings.fake_stt)
             job.detected_language = language
         else:
             _stage(store, job, "segmenting", "Splitting text into lines…")
@@ -70,6 +76,7 @@ async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> No
                 "type": "segments",
                 "segments": [s.to_dict() for s in segments],
                 "detected_language": job.detected_language,
+                "cost": job.cost_summary(),
             },
             save_now=True,
         )
@@ -81,7 +88,7 @@ async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> No
 
         job.status = "done"
         _stage(store, job, "done", "Done")
-        store.publish(job, {"type": "done", "usage": job.usage}, save_now=True)
+        store.publish(job, {"type": "done", "usage": job.usage, "cost": job.cost_summary()}, save_now=True)
     except (PipelineError, TranscriptionError) as e:
         _fail(store, job, str(e))
     except Exception as e:  # noqa: BLE001
@@ -175,8 +182,10 @@ async def run_pane(
                              ("cache_read", result.cache_read), ("cache_write", result.cache_write),
                              ("requests", 1)):
                 job.usage[key] += val
+            job.record_claude(result, simulated=result.simulated)
             job.outputs[pane][i] = text
-            store.publish(job, {"type": "item", "pane": pane, "seg": i, "text": text, "usage": job.usage})
+            store.publish(job, {"type": "item", "pane": pane, "seg": i, "text": text, "usage": job.usage,
+                                "cost": job.cost_summary()})
         except GenerationError as e:
             if e.fatal and not abort.reason:
                 abort.reason = str(e)
