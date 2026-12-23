@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 
 from ..config import settings
+from .generate import KINDS, LANGUAGES, RESEARCH_CHOICES, levels_for
 from .jobs import LLM_PANES, JobStore
 from .llm import LLM
 from .pipeline import run_job
@@ -64,6 +65,11 @@ async def create_job(
     source_language: str = Form(""),
     context: str = Form(""),
     annotation_language: str = Form(""),
+    generate_prompt: str = Form(""),
+    generate_kind: str = Form("audio"),
+    research: str = Form("auto"),
+    generate_language: str = Form(""),  # empty: as the prompt says
+    generate_level: str = Form(""),  # empty: no difficulty instructions
 ):
     requested = [p.strip() for p in panes.split(",") if p.strip()]
     bad = [p for p in requested if p not in LLM_PANES]
@@ -74,7 +80,20 @@ async def create_job(
         raise HTTPException(400, "Choose a language to translate into.")
     annotation_language = annotation_language.strip() or target_language.strip() or "English"
 
-    if file is not None and file.filename:
+    generation = None
+    if generate_prompt.strip():
+        if generate_kind not in KINDS:
+            raise HTTPException(400, "Generate either audio or text.")
+        if research not in RESEARCH_CHOICES:
+            raise HTTPException(400, f"Research must be one of: {', '.join(RESEARCH_CHOICES)}.")
+        if generate_language and generate_language not in LANGUAGES:
+            raise HTTPException(400, f"Can't generate in {generate_language!r}.")
+        if generate_level and generate_level not in levels_for(generate_language):
+            raise HTTPException(400, f"Difficulty must be one of: {', '.join(levels_for(generate_language))}.")
+        kind, filename = generate_kind, generate_prompt.strip()[:60]
+        generation = {"prompt": generate_prompt.strip(), "research": research, "language": generate_language,
+                      "level": generate_level, "plan": None}
+    elif file is not None and file.filename:
         kind = _kind_of(file)
         if kind is None:
             raise HTTPException(400, "Unsupported file type. Upload audio (mp3, wav, m4a, …) or plain text.")
@@ -82,7 +101,9 @@ async def create_job(
     elif text.strip():
         kind, filename = "text", "Pasted text"
     else:
-        raise HTTPException(400, "Upload a file or paste some text.")
+        raise HTTPException(400, "Upload a file, paste some text or describe what to generate.")
+    if kind == "text" and not requested:
+        raise HTTPException(400, "Turn on translation or annotation.")
 
     job = store.create(
         kind=kind,
@@ -92,9 +113,12 @@ async def create_job(
         source_language=source_language.strip(),
         context=context.strip(),
         annotation_language=annotation_language,
+        generation=generation,
     )
     job_dir = store.dir(job)
-    if kind == "audio":
+    if generation is not None:
+        pass  # the pipeline creates the source
+    elif kind == "audio":
         dest = job_dir / f"source{Path(filename).suffix.lower() or '.audio'}"
         with dest.open("wb") as out:
             while chunk := await file.read(1 << 20):
@@ -120,7 +144,7 @@ async def create_job(
 async def list_jobs():
     jobs = sorted(store.jobs.values(), key=lambda j: j.created, reverse=True)
     return [
-        {"id": j.id, "kind": j.kind, "filename": j.filename, "status": j.status, "created": j.created,
+        {"id": j.id, "kind": j.kind, "filename": j.filename, "generated": j.generation is not None, "status": j.status, "created": j.created,
          "panes": j.panes, "target_language": j.target_language,
          "annotation_language": j.annotation_language or j.target_language}
         for j in jobs[:50]

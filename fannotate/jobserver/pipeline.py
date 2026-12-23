@@ -10,6 +10,7 @@ from pathlib import Path
 from ..config import Settings
 from . import prompts
 from .jobs import Job, JobStore
+from .generate import STT_LANGUAGE, SourceGenerationError, augment_prompt, generate_source, make_plan
 from .llm import LLM, GenerationError
 from .segment import segment_text
 from .transcribe import TranscriptionError, transcribe
@@ -46,6 +47,10 @@ def _read_text(path: Path) -> str:
 async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
     job.status = "running"
     try:
+        # 0. Generated source (Gemini Notebook), which then goes through the pipeline like an upload
+        if job.generation is not None:
+            await create_source(job, store, llm, settings)
+
         # 1. Segments
         if job.kind == "audio":
             _stage(store, job, "transcribing", "Transcribing audio…")
@@ -82,11 +87,43 @@ async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> No
         job.status = "done"
         _stage(store, job, "done", "Done")
         store.publish(job, {"type": "done", "usage": job.usage}, save_now=True)
-    except (PipelineError, TranscriptionError) as e:
+    except (PipelineError, TranscriptionError, SourceGenerationError) as e:
         _fail(store, job, str(e))
     except Exception as e:  # noqa: BLE001
         log.exception("job %s failed", job.id)
         _fail(store, job, f"Unexpected error: {e}")
+
+
+async def create_source(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
+    gen = job.generation
+    _stage(store, job, "planning", "Planning the generation…")
+    language, level = gen.get("language", ""), gen.get("level", "")
+    plan, result = await make_plan(gen["prompt"], gen.get("research", "auto"), llm, settings, language)
+    if result is not None:
+        _add_usage(job, result)
+    gen["plan"] = plan.to_dict()
+    gen["instructions"] = augment_prompt(gen["prompt"], language, level)  # kept so it can be inspected
+    job.filename = plan.title
+    store.publish(job, {"type": "generation", "generation": gen, "filename": job.filename}, save_now=True)
+
+    path = await generate_source(
+        gen["prompt"], job.kind, plan, store.dir(job), settings,
+        lambda message: _stage(store, job, "creating", message),
+        gen["instructions"],
+    )
+    if job.kind == "audio":
+        job.media_path = str(path)
+        job.media_type = "audio/mp4"
+        if not job.source_language:
+            job.source_language = STT_LANGUAGE.get(plan.language, "")
+    store.publish(job, {"type": "status", "status": job.status, "stage": "created", "message": "Source ready"},
+                  save_now=True)
+
+
+def _add_usage(job: Job, result) -> None:
+    for key, val in (("input", result.input_tokens), ("output", result.output_tokens),
+                     ("cache_read", result.cache_read), ("cache_write", result.cache_write), ("requests", 1)):
+        job.usage[key] += val
 
 
 def _fail(store: JobStore, job: Job, message: str) -> None:
@@ -172,10 +209,7 @@ async def run_pane(
                     raise GenerationError("Not generated: the job stopped after an account-level error.")
                 result = await llm.generate(system, user, effort=effort)
             text = result.text
-            for key, val in (("input", result.input_tokens), ("output", result.output_tokens),
-                             ("cache_read", result.cache_read), ("cache_write", result.cache_write),
-                             ("requests", 1)):
-                job.usage[key] += val
+            _add_usage(job, result)
             job.outputs[pane][i] = text
             store.publish(job, {"type": "item", "pane": pane, "seg": i, "text": text, "usage": job.usage})
         except GenerationError as e:

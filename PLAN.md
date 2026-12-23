@@ -24,6 +24,8 @@ Every job keeps an append-only event log, so a client that connects late (or rec
 
 ## Pipeline
 
+**Generated sources** (`generate.py`) come first, then join the pipeline as an upload would. A prompt plus a type (audio or text) goes to Gemini Notebook through the unofficial `notebooklm-py` client (the official v1alpha API can start an audio overview but not download it, and has no research or text endpoints). One low-effort Claude call plans it: whether web research is needed (none / fast / deep, or the user forces one), the search query, the output language (unless chosen in the form) and the audio length. The form's language and difficulty (HSK, TOCFL, JLPT, TOPIK or CEFR, by language) become explicit rules on vocabulary, sentence length and idioms, appended to the prompt (`augment_prompt`); the result is stored in the job as `generation.instructions`. In a scratch notebook: links in the prompt are added as sources, research results are imported alongside them (with neither, the prompt is added as a text source), then an audio overview is generated and downloaded as `.m4a`, or a custom report is generated and flattened from Markdown into plain lines. The notebook is deleted afterwards. The planned language also fixes the Speech-to-Text language when the user left it on auto-detect.
+
 ```
 audio ──► Google STT v2 (Chirp, word timestamps) ──┐
                                                    ├─► segments ─► translation (per line, parallel) ─► annotation (per line, parallel)

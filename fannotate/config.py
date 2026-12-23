@@ -40,6 +40,13 @@ class Settings:
     gcs_bucket: str | None = os.environ.get("FANNOTATE_GCS_BUCKET")
     fake_stt: bool = _bool("FANNOTATE_FAKE_STT", False)
 
+    # Gemini Notebook (NotebookLM) source generation, through notebooklm-py.
+    # Credentials: `uv run notebooklm login` (browser sign-in, saved under ~/.notebooklm).
+    notebook_profile: str | None = os.environ.get("FANNOTATE_NOTEBOOK_PROFILE") or None
+    notebook_keep: bool = _bool("FANNOTATE_NOTEBOOK_KEEP", False)  # keep the scratch notebook afterwards
+    notebook_max_sources: int = int(os.environ.get("FANNOTATE_NOTEBOOK_MAX_SOURCES", "10"))
+    fake_notebook: bool = _bool("FANNOTATE_FAKE_NOTEBOOK", False)
+
     max_text_chars: int = int(os.environ.get("FANNOTATE_MAX_TEXT_CHARS", "200000"))
 
 

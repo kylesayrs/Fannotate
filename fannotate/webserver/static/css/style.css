@@ -77,11 +77,14 @@ textarea { resize: vertical; }
 .dz-icon { font-size: 28px; color: var(--accent); }
 
 .generate { display: grid; gap: 8px; }
-.generate textarea:disabled { background: #f7f6f2; cursor: not-allowed; }
-.soon {
-  font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .5px; padding: 2px 6px;
-  border-radius: 4px; margin-right: 6px; background: var(--accent-soft); color: var(--accent);
-}
+.generate-options { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.segmented label { padding: 6px 12px; cursor: pointer; font-size: 14px; color: var(--muted); }
+.segmented label + label { border-left: 1px solid var(--line); }
+.segmented input { display: none; }
+.segmented label:has(input:checked) { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+label.inline { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; font-size: 14px; }
+label.inline select { width: auto; font-weight: 400; }
 
 /* Pane setup: one column per pane that will be generated, like the viewer. The open one grows to show its options. */
 .setup-panes { display: flex; gap: 10px; min-height: 270px; }

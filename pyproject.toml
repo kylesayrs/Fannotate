@@ -13,6 +13,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "google-cloud-speech>=2.26",
     "google-cloud-storage>=2.16",
+    "notebooklm-py>=0.8.7",
 ]
 
 [dependency-groups]

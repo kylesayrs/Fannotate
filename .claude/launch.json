@@ -26,6 +26,7 @@
       "runtimeArgs": [
         "FANNOTATE_FAKE_LLM=1",
         "FANNOTATE_FAKE_STT=1",
+        "FANNOTATE_FAKE_NOTEBOOK=1",
         "FANNOTATE_DATA_DIR=data/dev",
         "uv",
         "run",

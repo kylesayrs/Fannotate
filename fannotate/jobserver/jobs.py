@@ -28,6 +28,8 @@ class Job:
     source_language: str
     context: str  # reader's prompt for the annotation
     annotation_language: str = ""  # empty: same as target_language (jobs made before this field existed)
+    # Generated source: {"prompt", "research" (user's choice), "plan" (once made)}; None for uploads.
+    generation: dict | None = None
     created: float = field(default_factory=time.time)
     status: str = "queued"  # queued | running | done | error
     stage: str = "queued"
@@ -60,6 +62,7 @@ class Job:
             "source_language": self.source_language,
             "context": self.context,
             "annotation_language": self.annotation_language or self.target_language,
+            "generation": self.generation,
             "created": self.created,
             "status": self.status,
             "stage": self.stage,

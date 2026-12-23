@@ -30,8 +30,28 @@
         </label>
         <textarea id="paste" data-source-panel="paste" hidden rows="10" placeholder="Paste lyrics, a poem, an article…"></textarea>
         <div class="generate" data-source-panel="generate" hidden>
-          <textarea id="generate-prompt" rows="4" disabled placeholder="Describe what to generate, e.g. a short dialogue in Spanish about ordering at a café…"></textarea>
-          <p class="hint"><span class="soon">Coming soon</span> Generate source material with a Gemini notebook, then annotate it here.</p>
+          <textarea id="generate-prompt" rows="4" placeholder="Describe what to generate, e.g. A short dialogue between friends in Chinese about housing prices"></textarea>
+          <div class="generate-options">
+            <div class="segmented" role="radiogroup" aria-label="Generate">
+              <label><input type="radio" name="generate_kind" value="audio" checked> Audio overview</label>
+              <label><input type="radio" name="generate_kind" value="text"> Text</label>
+            </div>
+            <label class="inline" for="generate_language">Language
+              <select id="generate_language"></select>
+            </label>
+            <label class="inline" for="generate_level">Difficulty
+              <select id="generate_level"></select>
+            </label>
+            <label class="inline" for="research">Research
+              <select id="research">
+                <option value="auto" selected>Decide for me</option>
+                <option value="none">None: use only the prompt and its links</option>
+                <option value="fast">Fast web research</option>
+                <option value="deep">Deep research (slow)</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint">Gemini Notebook writes it in a scratch notebook. Links in the prompt are read as sources; web research adds more sources, so pick None to use only your links. Then it's annotated here. Audio takes a few minutes; deep research can take 20.</p>
         </div>
       </section>
 

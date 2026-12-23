@@ -4,12 +4,28 @@ const LANGUAGES = [
   "Chinese (Simplified)", "Chinese (Traditional)", "Russian", "Arabic", "Hindi", "Turkish", "Dutch",
   "Polish", "Vietnamese", "Indonesian", "Hebrew",
 ];
+// Languages for generated sources: Gemini Notebook code, label. Codes and levels match LANGUAGES and SCALES in generate.py.
+const GEN_LANGUAGES = {
+  en: "English", es: "Spanish (Spain)", es_419: "Spanish (Latin America)", fr: "French", de: "German", it: "Italian",
+  pt_BR: "Portuguese (Brazil)", pt_PT: "Portuguese (Portugal)", ja: "Japanese", ko: "Korean",
+  zh_Hans: "Chinese (Simplified)", zh_Hant: "Chinese (Traditional)", ru: "Russian", ar_eg: "Arabic (Egypt)",
+  hi: "Hindi", tr: "Turkish", nl_NL: "Dutch", pl: "Polish", vi: "Vietnamese", id: "Indonesian", he: "Hebrew",
+};
+const CEFR_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const GEN_LEVELS = {
+  zh_Hans: [1, 2, 3, 4, 5, 6].map((n) => `HSK ${n}`),
+  zh_Hant: [1, 2, 3, 4, 5, 6].map((n) => `TOCFL ${n}`),
+  ja: [5, 4, 3, 2, 1].map((n) => `JLPT N${n}`),
+  ko: [1, 2, 3, 4, 5, 6].map((n) => `TOPIK ${n}`),
+};
 
 const $ = (id) => document.getElementById(id);
 const form = $("job-form");
 const fileInput = $("file");
 const dropzone = $("dropzone");
 const paste = $("paste");
+const genPrompt = $("generate-prompt");
+const genKind = () => form.querySelector("input[name=generate_kind]:checked").value;
 const paneEls = [...document.querySelectorAll(".spane:not(.static)")];
 let source = "file";
 let selected = null; // pane whose options are open
@@ -17,6 +33,22 @@ let selected = null; // pane whose options are open
 for (const sel of document.querySelectorAll("select[data-languages]")) {
   sel.innerHTML = LANGUAGES.map((l) => `<option${l === sel.dataset.default ? " selected" : ""}>${l}</option>`).join("");
 }
+
+const genLanguage = $("generate_language");
+const genLevel = $("generate_level");
+genLanguage.innerHTML = `<option value="">As in the prompt</option>` +
+  Object.entries(GEN_LANGUAGES).map(([code, name]) => `<option value="${code}">${name}</option>`).join("");
+
+// Each language has its own scale (HSK, JLPT, CEFR…). A level from another scale means nothing here, so it is cleared.
+function fillLevels() {
+  const levels = GEN_LEVELS[genLanguage.value] || CEFR_LEVELS;
+  const previous = genLevel.value;
+  genLevel.innerHTML = `<option value="">As in the prompt</option>` +
+    levels.map((l, i) => `<option value="${l}">${l}${i === 0 ? " (easiest)" : i === levels.length - 1 ? " (hardest)" : ""}</option>`).join("");
+  genLevel.value = levels.includes(previous) ? previous : "";
+}
+fillLevels();
+genLanguage.addEventListener("change", fillLevels);
 
 function isAudio(file) {
   return !!file && (file.type.startsWith("audio/") || file.type.startsWith("video/") || AUDIO_EXT.test(file.name));
@@ -29,7 +61,7 @@ function inputKind() {
     return file ? (isAudio(file) ? "audio" : "text") : null;
   }
   if (source === "paste") return paste.value.trim() ? "text" : null;
-  return null;
+  return genPrompt.value.trim() ? genKind() : null;
 }
 
 function selectedOption(sel) {
@@ -55,9 +87,12 @@ function refresh() {
   $("panes-field").hidden = !kind;
 
   // Source
+  const research = { auto: "research if needed", none: "no research", fast: "fast research", deep: "deep research" };
   $("sum-source").innerHTML = source === "file" && file
     ? `${audio ? "Audio" : "Text"}<br><span class="sub">${escapeHtml(file.name)}</span>`
-    : kind ? `Text<br><span class="sub">${paste.value.trim().split(/\s+/).length} words</span>` : "";
+    : source === "generate" && kind
+      ? `Generated ${audio ? "audio" : "text"}<br><span class="sub">${[GEN_LANGUAGES[genLanguage.value], genLevel.value, research[$("research").value]].filter(Boolean).join(", ")}</span>`
+      : kind ? `Text<br><span class="sub">${paste.value.trim().split(/\s+/).length} words</span>` : "";
 
   // Transcription only exists for audio.
   const transcriptionNA = !audio;
@@ -68,7 +103,10 @@ function refresh() {
   };
   $("sum-transcription").innerHTML = transcriptionNA
     ? ""
-    : `From<br><strong>${escapeHtml(selectedOption($("source_language")))}</strong>`;
+    : `From<br><strong>${escapeHtml(
+        // Left on auto-detect, a generated source is transcribed in the language it was generated in.
+        (source === "generate" && !$("source_language").value && GEN_LANGUAGES[genLanguage.value]) || selectedOption($("source_language")),
+      )}</strong>`;
   $("sum-translation").innerHTML = on.translation
     ? `Into<br><strong>${escapeHtml($("target_language").value)}</strong>`
     : "Off";
@@ -92,9 +130,8 @@ function refresh() {
   $("target_language").disabled = !on.translation;
   $("annotation_language").disabled = $("context").disabled = !on.annotation;
 
-  const generating = source === "generate";
-  $("submit").disabled = generating || !(on.translation || on.annotation || audio);
-  $("submit").title = generating ? "Generation isn't available yet" : "";
+  $("submit").disabled = !(on.translation || on.annotation || audio);
+  $("submit").textContent = source === "generate" ? "Generate & annotate" : "Annotate";
 }
 
 function escapeHtml(s) {
@@ -156,9 +193,15 @@ function showError(msg) {
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   showError("");
-  if (source === "generate") return showError("Generation isn't available yet.");
   const data = new FormData();
-  if (source === "file") {
+  if (source === "generate") {
+    if (!genPrompt.value.trim()) return showError("Describe what to generate first.");
+    data.append("generate_prompt", genPrompt.value.trim());
+    data.append("generate_kind", genKind());
+    data.append("research", $("research").value);
+    data.append("generate_language", genLanguage.value);
+    data.append("generate_level", genLevel.value);
+  } else if (source === "file") {
     if (!fileInput.files[0]) return showError("Choose a file first.");
     data.append("file", fileInput.files[0]);
   } else {
@@ -173,7 +216,7 @@ form.addEventListener("submit", async (e) => {
   data.append("source_language", $("source_language").value);
   data.append("context", $("context").value.trim());
 
-  setBusy(true, "Uploading…");
+  setBusy(true, source === "generate" ? "Starting…" : "Uploading…");
   let id;
   try {
     const resp = await fetch("/api/jobs", { method: "POST", body: data });
@@ -218,7 +261,7 @@ async function loadRecent() {
     $("recent").hidden = false;
     $("recent-list").innerHTML = jobs
       .slice(0, 10)
-      .map((j) => `<li><a href="/view/${j.id}"><span class="kind ${j.kind}">${j.kind}</span>${escapeHtml(j.filename)}</a>
+      .map((j) => `<li><a href="/view/${j.id}"><span class="kind ${j.kind}">${j.generated ? "gen " : ""}${j.kind}</span>${escapeHtml(j.filename)}</a>
         <span class="meta">${j.panes.join(" · ") || "—"}${j.panes.length ? " → " + escapeHtml(j.target_language) : ""} · ${j.status} · ${new Date(j.created * 1000).toLocaleString()}</span></li>`)
       .join("");
   } catch { /* job server down: the form will report it */ }
