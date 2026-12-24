@@ -78,3 +78,38 @@ echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":1}}]}' > /tmp/life
 ### Gemini Notebook
 
 It isn't billed per use, but has daily quotas per Google account, and `~/.notebooklm` holds that account's login cookies. Use a separate Google account for it (`uv run notebooklm login`), not your main one, so that neither your quota nor your account is at stake.
+
+## 5. The server at fannotate.ksays.dev
+
+An Amazon Linux 2023 instance (1 CPU, 1 GB of memory) that also hosts Shervbet and WorldFigures behind the same tunnel. There the web server is on **8001** and the job server on **8002**; the tunnel route is `fannotate.ksays.dev` → `http://localhost:8001`. Never route to 8002.
+
+* Code: `/opt/fannotate` (owned by root), with `.env` beside it. Data and credentials: `/var/lib/fannotate`, the home of the `fannotate` user.
+* Services: `fannotate-web` and `fannotate-jobs`, from `deploy/`. Logs: `sudo journalctl -u fannotate-jobs -f`.
+* Google access: service account `fannotate-server@fannotate.iam.gserviceaccount.com`, limited to Speech-to-Text and the `fannotate_sources` bucket. Its key is `/var/lib/fannotate/google.json` and doesn't expire: if the server is ever compromised, delete the key under **IAM & Admin → Service Accounts**.
+* `/tmp` there is held in memory. Unpack and build in `/var/tmp`, or the machine can run out of memory and hang.
+
+Sign in to Claude, and manage users (over SSH):
+
+```bash
+cd / && sudo -H -u fannotate /usr/local/bin/ant auth login --no-browser
+```
+
+```bash
+cd / && sudo -H -u fannotate /opt/fannotate/.venv/bin/python /opt/fannotate/scripts/users.py add NAME
+```
+
+Sign in to Gemini Notebook. The server has no browser, so sign in on your own computer, under a separate profile, and copy the result over:
+
+```bash
+uv run notebooklm -p fannotate login --browser-timeout 1800
+```
+
+```bash
+ssh -i KEY ec2-user@SERVER 'sudo install -d -o fannotate -g fannotate -m 700 /var/lib/fannotate/.notebooklm/profiles /var/lib/fannotate/.notebooklm/profiles/default && sudo install -o fannotate -g fannotate -m 600 /dev/stdin /var/lib/fannotate/.notebooklm/profiles/default/storage_state.json' < ~/.notebooklm/profiles/fannotate/storage_state.json
+```
+
+Update to the latest `main`, with memory capped:
+
+```bash
+sudo git -C /opt/fannotate pull --ff-only && sudo systemd-run --wait --pipe -p MemoryMax=350M -p WorkingDirectory=/opt/fannotate -E HOME=/root -E TMPDIR=/var/tmp -E UV_NO_CACHE=1 -E UV_PYTHON=/usr/bin/python3.12 /opt/uv/bin/uv sync --frozen --no-dev && sudo install -m 644 /opt/fannotate/deploy/*.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart fannotate-jobs fannotate-web
+```
