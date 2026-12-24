@@ -1,3 +1,4 @@
+const BASE = document.documentElement.dataset.base; // path the app is mounted at, e.g. "/fannotate"
 const AUDIO_EXT = /\.(mp3|wav|flac|ogg|oga|opus|m4a|aac|mp4|webm|weba|amr)$/i;
 const LANGUAGES = [
   "English", "Spanish", "French", "German", "Italian", "Portuguese", "Japanese", "Korean",
@@ -219,9 +220,10 @@ form.addEventListener("submit", async (e) => {
   setBusy(true, source === "generate" ? "Starting…" : "Uploading…");
   let id;
   try {
-    const resp = await fetch("/api/jobs", { method: "POST", body: data });
+    const resp = await fetch(`${BASE}/api/jobs`, { method: "POST", body: data });
+    if (resp.status === 401) return location.assign(`${BASE}/login`);
     const body = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(body.detail || `Upload failed (${resp.status})`);
+    if (!resp.ok) throw new Error((typeof body.detail === "string" && body.detail) || `Upload failed (${resp.status})`);
     id = body.id;
   } catch (err) {
     setBusy(false);
@@ -233,8 +235,8 @@ form.addEventListener("submit", async (e) => {
 // Stay on this page through the initial wait (transcription / segmentation), then hand over to the
 // primary view, which streams the line-by-line output as it arrives.
 function waitForSegments(id) {
-  const es = new EventSource(`/api/jobs/${id}/events`);
-  const go = () => { es.close(); location.href = `/view/${id}`; };
+  const es = new EventSource(`${BASE}/api/jobs/${id}/events`);
+  const go = () => { es.close(); location.href = `${BASE}/view/${id}`; };
   es.onmessage = (msg) => {
     const ev = JSON.parse(msg.data);
     if (ev.type === "snapshot") {
@@ -254,14 +256,14 @@ function waitForSegments(id) {
 
 async function loadRecent() {
   try {
-    const resp = await fetch("/api/jobs");
+    const resp = await fetch(`${BASE}/api/jobs`);
     if (!resp.ok) return;
     const jobs = await resp.json();
     if (!jobs.length) return;
     $("recent").hidden = false;
     $("recent-list").innerHTML = jobs
       .slice(0, 10)
-      .map((j) => `<li><a href="/view/${j.id}"><span class="kind ${j.kind}">${j.generated ? "gen " : ""}${j.kind}</span>${escapeHtml(j.filename)}</a>
+      .map((j) => `<li><a href="${BASE}/view/${j.id}"><span class="kind ${j.kind}">${j.generated ? "gen " : ""}${j.kind}</span>${escapeHtml(j.filename)}</a>
         <span class="meta">${j.panes.join(" · ") || "—"}${j.panes.length ? " → " + escapeHtml(j.target_language) : ""} · ${j.status} · ${new Date(j.created * 1000).toLocaleString()}</span></li>`)
       .join("");
   } catch { /* job server down: the form will report it */ }

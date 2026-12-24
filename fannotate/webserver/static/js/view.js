@@ -1,3 +1,4 @@
+const BASE = document.documentElement.dataset.base; // path the app is mounted at, e.g. "/fannotate"
 const MAX_OPEN = 3;
 const jobId = location.pathname.split("/").filter(Boolean).pop();
 const $ = (id) => document.getElementById(id);
@@ -340,7 +341,7 @@ function buildAudio(body) {
   body.classList.add("audio-body");
   body.innerHTML = `
     <div class="player">
-      <audio preload="metadata" src="/api/jobs/${jobId}/media"></audio>
+      <audio preload="metadata" src="${BASE}/api/jobs/${jobId}/media"></audio>
       <div class="controls">
         <button class="play round" title="Play (space)" aria-label="Play">▶</button>
         <span class="time"><span class="cur">0:00</span> / <span class="dur">–:––</span></span>
@@ -563,7 +564,7 @@ function renderUsage(u) {
 
 // ---------------------------------------------------------------- events
 function connect() {
-  const es = new EventSource(`/api/jobs/${jobId}/events`);
+  const es = new EventSource(`${BASE}/api/jobs/${jobId}/events`);
   es.onmessage = (msg) => {
     const ev = JSON.parse(msg.data);
     const job = state.job;
@@ -623,8 +624,10 @@ function connect() {
   };
 }
 
-fetch(`/api/jobs/${jobId}`).then((r) => {
-  if (r.status === 404) {
+fetch(`${BASE}/api/jobs/${jobId}`).then((r) => {
+  if (r.status === 401) {
+    location.assign(`${BASE}/login?job=${jobId}`);
+  } else if (r.status === 404) {
     $("banner").hidden = false;
     $("banner").textContent = "No such job.";
     $("status-text").textContent = "Not found";

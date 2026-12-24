@@ -7,9 +7,10 @@ JOB_PORT="${JOB_PORT:-8001}"
 WEB_PORT="${WEB_PORT:-8000}"
 export FANNOTATE_JOB_SERVER="${FANNOTATE_JOB_SERVER:-http://127.0.0.1:$JOB_PORT}"
 
-uv run uvicorn fannotate.jobserver.app:app --port "$JOB_PORT" &
+# Loopback only: the reverse proxy (or tunnel) on this machine is what faces the internet.
+uv run uvicorn fannotate.jobserver.app:app --host 127.0.0.1 --port "$JOB_PORT" &
 JOB_PID=$!
-uv run uvicorn fannotate.webserver.app:app --port "$WEB_PORT" &
+uv run uvicorn fannotate.webserver.app:app --host 127.0.0.1 --port "$WEB_PORT" --no-proxy-headers --no-server-header &
 WEB_PID=$!
 trap 'kill $JOB_PID $WEB_PID 2>/dev/null' EXIT INT TERM
 

@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from pathlib import Path
 
 from ..config import Settings
 from . import prompts
+from .budget import Budget, LimitReached, estimate_call, estimate_job, estimate_tokens
 from .jobs import Job, JobStore
 from .generate import STT_LANGUAGE, SourceGenerationError, augment_prompt, generate_source, make_plan
 from .llm import LLM, GenerationError
@@ -34,7 +36,9 @@ def _stage(store: JobStore, job: Job, stage: str, message: str) -> None:
     store.publish(job, {"type": "status", "status": job.status, "stage": stage, "message": message}, save_now=True)
 
 
-def _read_text(path: Path) -> str:
+def _read_text(path: Path, max_chars: int) -> str:
+    if path.stat().st_size > max_chars * 4 + 4:  # no encoding uses more than 4 bytes per character
+        raise PipelineError(f"Text is too long (limit {max_chars:,} characters).")
     raw = path.read_bytes()
     for enc in ("utf-8-sig", "utf-16"):
         try:
@@ -44,26 +48,38 @@ def _read_text(path: Path) -> str:
     return raw.decode("latin-1")
 
 
-async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
+async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings, budget: Budget | None = None) -> None:
+    """Run the whole pipeline. Without a `budget`, nothing limits what it spends."""
+
+    def heard(seconds: float) -> None:
+        # Called with the audio's length just before it is transcribed.
+        if budget and not settings.fake_stt:
+            cost = seconds / 60 * settings.stt_usd_per_minute
+            budget.check(job, cost)
+            budget.charge(job, "speech", seconds / 60, cost)
+
     job.status = "running"
     try:
         # 0. Generated source (Gemini Notebook), which then goes through the pipeline like an upload
         if job.generation is not None:
-            await create_source(job, store, llm, settings)
+            await create_source(job, store, llm, settings, budget)
 
         # 1. Segments
         if job.kind == "audio":
             _stage(store, job, "transcribing", "Transcribing audio…")
-            segments, language = await transcribe(Path(job.media_path), job.source_language, settings)
+            segments, language = await transcribe(
+                Path(job.media_path), job.source_language, settings, on_duration=heard)
             job.detected_language = language
         else:
             _stage(store, job, "segmenting", "Splitting text into lines…")
-            text = _read_text(store.dir(job) / "source.txt")
+            text = _read_text(store.dir(job) / "source.txt", settings.max_text_chars)
             if len(text) > settings.max_text_chars:
                 raise PipelineError(f"Text is too long ({len(text):,} characters; limit {settings.max_text_chars:,}).")
             segments = segment_text(text)
         if not segments:
             raise PipelineError("No speech was recognised." if job.kind == "audio" else "The text is empty.")
+        if len(segments) > settings.max_lines:
+            raise PipelineError(f"The source has too many lines ({len(segments):,}; limit {settings.max_lines:,}).")
 
         job.segments = segments
         for pane in job.panes:
@@ -81,26 +97,31 @@ async def run_job(job: Job, store: JobStore, llm: LLM, settings: Settings) -> No
 
         # 2. Line-by-line generation
         if job.panes:
+            if budget and not settings.fake_llm:
+                budget.check(job, estimate_job(settings.model, job.panes, segments))
             _stage(store, job, "generating", "Generating " + " and ".join(job.panes) + "…")
-            await generate(job, store, llm, settings)
+            await generate(job, store, llm, settings, budget)
 
         job.status = "done"
         _stage(store, job, "done", "Done")
         store.publish(job, {"type": "done", "usage": job.usage}, save_now=True)
-    except (PipelineError, TranscriptionError, SourceGenerationError) as e:
-        _fail(store, job, str(e))
-    except Exception as e:  # noqa: BLE001
+    except (PipelineError, TranscriptionError, SourceGenerationError, LimitReached) as e:
+        fail(store, job, str(e))
+    except Exception:  # noqa: BLE001
         log.exception("job %s failed", job.id)
-        _fail(store, job, f"Unexpected error: {e}")
+        fail(store, job, "Something went wrong while processing this job.")
 
 
-async def create_source(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
+async def create_source(
+    job: Job, store: JobStore, llm: LLM, settings: Settings, budget: Budget | None = None
+) -> None:
     gen = job.generation
     _stage(store, job, "planning", "Planning the generation…")
     language, level = gen.get("language", ""), gen.get("level", "")
-    plan, result = await make_plan(gen["prompt"], gen.get("research", "auto"), llm, settings, language)
-    if result is not None:
-        _add_usage(job, result)
+    with _hold(budget, job, 0.0 if settings.fake_llm else 0.03):
+        plan, result = await make_plan(gen["prompt"], gen.get("research", "auto"), llm, settings, language)
+        if result is not None:
+            _add_usage(job, result, budget)
     gen["plan"] = plan.to_dict()
     gen["instructions"] = augment_prompt(gen["prompt"], language, level)  # kept so it can be inspected
     job.filename = plan.title
@@ -120,18 +141,26 @@ async def create_source(job: Job, store: JobStore, llm: LLM, settings: Settings)
                   save_now=True)
 
 
-def _add_usage(job: Job, result) -> None:
+def _hold(budget: Budget | None, job: Job, usd: float):
+    return budget.hold(job, usd) if budget else nullcontext()
+
+
+def _add_usage(job: Job, result, budget: Budget | None) -> None:
+    if budget:
+        budget.charge(job, "claude", 1, result.cost_usd)
     for key, val in (("input", result.input_tokens), ("output", result.output_tokens),
                      ("cache_read", result.cache_read), ("cache_write", result.cache_write), ("requests", 1)):
         job.usage[key] += val
 
 
-def _fail(store: JobStore, job: Job, message: str) -> None:
+def fail(store: JobStore, job: Job, message: str) -> None:
     job.status, job.stage, job.message = "error", "error", message
     store.publish(job, {"type": "error", "message": message}, save_now=True)
 
 
-async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> None:
+async def generate(
+    job: Job, store: JobStore, llm: LLM, settings: Settings, budget: Budget | None = None
+) -> None:
     segments = job.segments
     n = len(segments)
     # One limit per pane: with a shared one, every queued translation got ahead of the annotations,
@@ -154,7 +183,7 @@ async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> N
 
         tasks.append(
             run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "translation", system, translation_user,
-                     settings.translation_effort, on_translation)
+                     settings.translation_effort, on_translation, budget=budget)
         )
     else:
         for f in translations:
@@ -172,7 +201,8 @@ async def generate(job: Job, store: JobStore, llm: LLM, settings: Settings) -> N
             return prompts.annotation_user(segments[i], translation, job.target_language)
 
         tasks.append(
-            run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "annotation", system, annotation_user, settings.annotation_effort)
+            run_pane(job, store, llm, asyncio.Semaphore(settings.concurrency), abort, "annotation", system, annotation_user,
+                     settings.annotation_effort, budget=budget)
         )
 
     await asyncio.gather(*tasks)
@@ -191,14 +221,19 @@ async def run_pane(
     build_user: Callable[[int], Awaitable[str]],
     effort: str,
     on_result: Callable[[int, str | None], None] | None = None,
+    *,
+    budget: Budget | None = None,
 ) -> None:
     """Generate one pane line by line.
 
     The first line runs alone so its request writes the prompt cache; the rest then fan out
     concurrently and read it. (Requests sent before the first one has written the cache all miss.)
     `build_user` is the hook for future conditional generation: it may await other lines' outputs.
-    A fatal error (auth, billing) on any line sets `abort`, and lines not yet sent are skipped.
+    A fatal error (auth, billing, a spending limit) on any line sets `abort`, and lines not yet sent are skipped.
     """
+
+    fake = getattr(getattr(llm, "settings", None), "fake_llm", False)
+    estimate = estimate_call(llm.settings.model, pane, estimate_tokens(system)) if budget and not fake else 0.0
 
     async def one(i: int) -> None:
         text: str | None = None
@@ -206,20 +241,26 @@ async def run_pane(
             user = await build_user(i)
             async with sem:
                 if abort.reason:
-                    raise GenerationError("Not generated: the job stopped after an account-level error.")
-                result = await llm.generate(system, user, effort=effort)
+                    raise GenerationError("Not generated: the job was stopped.")
+                with _hold(budget, job, estimate):
+                    try:
+                        result = await llm.generate(system, user, effort=effort)
+                    except GenerationError as e:
+                        if e.result:
+                            _add_usage(job, e.result, budget)
+                        raise
+                    _add_usage(job, result, budget)
             text = result.text
-            _add_usage(job, result)
             job.outputs[pane][i] = text
             store.publish(job, {"type": "item", "pane": pane, "seg": i, "text": text, "usage": job.usage})
-        except GenerationError as e:
-            if e.fatal and not abort.reason:
+        except (GenerationError, LimitReached) as e:
+            if (isinstance(e, LimitReached) or e.fatal) and not abort.reason:
                 abort.reason = str(e)
             job.errors[pane][i] = str(e)
             store.publish(job, {"type": "item_error", "pane": pane, "seg": i, "error": str(e)})
-        except Exception as e:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             log.exception("%s line %d failed", pane, i)
-            job.errors[pane][i] = f"Unexpected error: {e}"
+            job.errors[pane][i] = "Something went wrong on this line."
             store.publish(job, {"type": "item_error", "pane": pane, "seg": i, "error": job.errors[pane][i]})
         finally:
             if on_result:

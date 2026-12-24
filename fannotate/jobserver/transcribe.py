@@ -18,6 +18,7 @@ import re
 import shutil
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -29,6 +30,15 @@ log = logging.getLogger(__name__)
 
 CHUNK_MAX = 55.0  # seconds; Recognize accepts at most 60 s of audio
 CHUNK_MIN = 20.0  # don't cut earlier than this into a chunk unless there is no pause at all
+
+
+# ffmpeg picks a demuxer from a file's content, not its name. Playlist-like formats (HLS, DASH, concat) make it open
+# other files and URLs, so an upload may only be one of these audio containers, and may only read itself.
+SAFE_INPUT = (
+    "-protocol_whitelist", "file",
+    "-format_whitelist", "mp3,wav,w64,flac,ogg,aac,mov,matroska,webm,amr,amrnb,amrwb",
+)
+FFMPEG_TIMEOUT = 300.0
 
 
 class TranscriptionError(Exception):
@@ -57,9 +67,16 @@ async def _run(*cmd: str) -> tuple[bytes, bytes]:
     proc = await asyncio.create_subprocess_exec(
         *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
-    out, err = await proc.communicate()
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), FFMPEG_TIMEOUT)
+    except asyncio.TimeoutError as e:
+        raise TranscriptionError("Preparing the audio took too long.") from e
+    finally:
+        if proc.returncode is None:
+            proc.kill()
     if proc.returncode != 0:
-        raise TranscriptionError(f"{cmd[0]} failed: {err.decode(errors='replace')[-400:]}")
+        log.warning("%s failed: %s", cmd[0], err.decode(errors="replace")[-400:])
+        raise TranscriptionError("Could not read the audio. It may be damaged or in an unsupported format.")
     return out, err
 
 
@@ -67,18 +84,21 @@ async def probe_duration(path: Path) -> float | None:
     if not shutil.which("ffprobe"):
         return None
     try:
-        out, _ = await _run("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path))
+        out, _ = await _run("ffprobe", "-v", "error", *SAFE_INPUT, "-show_entries", "format=duration", "-of", "json", str(path))
         return float(json.loads(out)["format"]["duration"])
     except Exception:  # noqa: BLE001
         return None
 
 
-async def normalise(path: Path) -> Path:
-    """Convert to 16 kHz mono FLAC (any input format, smaller upload)."""
+async def normalise(path: Path, max_seconds: float) -> Path:
+    """Convert to 16 kHz mono FLAC (any input format, smaller upload), stopping just after `max_seconds`.
+
+    A small file can claim to be short and decode to days of audio."""
     if not shutil.which("ffmpeg"):
         raise TranscriptionError("ffmpeg is required to prepare audio for transcription.")
     out = path.with_name("speech.flac")
-    await _run("ffmpeg", "-y", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", str(out))
+    await _run("ffmpeg", "-y", "-v", "error", *SAFE_INPUT, "-i", str(path), "-t", f"{max_seconds + 1:.0f}",
+               "-vn", "-ac", "1", "-ar", "16000", str(out))
     return out
 
 
@@ -234,24 +254,36 @@ class Transcriber:
         timings["recognize"] = time.perf_counter() - t
         file_result = response.results[uri]
         if file_result.error and file_result.error.message:
-            raise TranscriptionError(f"Google Speech-to-Text error: {file_result.error.message}")
+            raise RuntimeError(f"Speech-to-Text: {file_result.error.message}")  # logged by transcribe()
         return [Piece(0.0, list(file_result.transcript.results))]
 
 
 async def transcribe(
-    path: Path, source_language: str, settings: Settings, timings: dict | None = None
+    path: Path, source_language: str, settings: Settings, timings: dict | None = None,
+    on_duration: Callable[[float], None] | None = None,
 ) -> tuple[list[Segment], str | None]:
+    """`on_duration` is called with the audio's length in seconds before any billable call; it may raise to stop."""
     timings = {} if timings is None else timings
+    max_seconds = settings.max_audio_minutes * 60
+
+    def check(seconds: float | None) -> None:
+        if seconds and seconds > max_seconds:
+            raise TranscriptionError(f"The audio is too long (limit {settings.max_audio_minutes:g} minutes).")
+
     duration = await probe_duration(path)
+    check(duration)
     if settings.fake_stt:
         return _fake_segments(duration or 60.0), source_language or None
 
     transcriber = Transcriber(settings)
     t0 = time.perf_counter()
-    audio = await normalise(path)
+    audio = await normalise(path, max_seconds)
     duration = await probe_duration(audio) or duration
     if duration is None:
         raise TranscriptionError("Could not read the audio's duration.")
+    check(duration)
+    if on_duration:
+        on_duration(duration)
     timings["normalise"] = time.perf_counter() - t0
 
     strategy = getattr(transcriber, settings.stt_strategy, None)
@@ -262,7 +294,8 @@ async def transcribe(
     except TranscriptionError:
         raise
     except Exception as e:  # noqa: BLE001
-        raise TranscriptionError(f"Google Speech-to-Text error: {e}") from e
+        log.exception("Speech-to-Text failed")
+        raise TranscriptionError("The transcription service returned an error. Try again later.") from e
     timings["total"] = time.perf_counter() - t0
     log.info("transcribed %.0fs of audio with %s/%s: %s", duration, settings.stt_strategy, settings.stt_model,
              {k: round(v, 2) if isinstance(v, float) else v for k, v in timings.items()})

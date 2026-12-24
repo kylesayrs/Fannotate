@@ -27,7 +27,8 @@ class Segment:
 
 
 # Latin terminal punctuation (+ closing quotes/brackets) followed by whitespace, or CJK terminal punctuation.
-_BOUNDARY = re.compile(r"([.!?…]+[\"'”’)\]»]*)(\s+)|([。！？]+[」』”’）)]*)")
+# The lookbehind tries each run of punctuation once, not once per character (quadratic on "......").
+_BOUNDARY = re.compile(r"(?<![.!?…])([.!?…]+[\"'”’)\]»]*)(\s+)|([。！？]+[」』”’）)]*)")
 _ABBREV = {
     "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e", "cf", "no", "vol",
     "fig", "p", "pp", "approx", "mt", "ft", "gen", "col", "lt", "sgt", "capt", "rev", "inc", "ltd", "co",
@@ -38,7 +39,7 @@ _TERMINAL = re.compile(r"[.!?…。！？][\"'”’)\]»」』）]*$")
 def _is_abbreviation(piece: str) -> bool:
     if not piece.endswith("."):
         return False
-    last = piece.split()[-1].rstrip(".").lower()
+    last = piece.rsplit(None, 1)[-1].rstrip(".").lower()
     return last in _ABBREV or (len(last) == 1 and last.isalpha())
 
 

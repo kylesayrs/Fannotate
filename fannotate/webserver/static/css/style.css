@@ -39,6 +39,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status[data-state="error"] .dot { background: var(--bad); }
 .scroll-on-hover { font-size: 13px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .usage { margin-left: auto; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.account { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.home .account { margin-left: auto; }
+.account button { border: 1px solid var(--line); background: none; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.account button:hover { border-color: var(--accent); color: var(--accent); }
+.login-main { max-width: 400px; margin: 12vh auto 0; padding: 0 20px; }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .banner { padding: 10px 20px; font-size: 14px; }
@@ -55,7 +60,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .label small { font-weight: 400; color: var(--muted); }
 .hint { color: var(--muted); font-size: 12.5px; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
-input[type="text"], input:not([type]), textarea, select {
+input[type="text"], input[type="password"], input:not([type]), textarea, select {
   width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fdfcfa;
 }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }

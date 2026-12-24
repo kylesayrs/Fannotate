@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-base="{{BASE}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Fannotate</title>
-  <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="{{BASE}}/static/css/style.css">
 </head>
 <body class="home">
   <header class="topbar">
-    <a class="brand" href="/">Fannotate</a>
+    <a class="brand" href="{{BASE}}/">Fannotate</a>
     <span class="tagline">Line-by-line transcription, translation and annotation</span>
+    <form class="account" method="post" action="{{BASE}}/logout"><span>{{USER}}</span><button type="submit">Log out</button></form>
   </header>
 
   <main class="home-main">
@@ -142,6 +143,6 @@
     </section>
   </main>
 
-  <script src="/static/js/home.js" type="module"></script>
+  <script src="{{BASE}}/static/js/home.js" type="module"></script>
 </body>
 </html>

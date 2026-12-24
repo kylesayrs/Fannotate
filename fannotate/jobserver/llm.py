@@ -11,13 +11,15 @@ from dataclasses import dataclass
 import anthropic
 
 from ..config import Settings
+from .budget import claude_cost
 
 log = logging.getLogger(__name__)
 
 
 class GenerationError(Exception):
-    def __init__(self, message: str, *, fatal: bool = False):
+    def __init__(self, message: str, *, fatal: bool = False, result: "Result | None" = None):
         super().__init__(message)
+        self.result = result  # what the failed call used, when it was billed anyway
         # fatal: the account or request setup is wrong (auth, billing, unknown model), so every
         # other line would fail the same way. The pipeline stops instead of sending them.
         self.fatal = fatal
@@ -35,6 +37,17 @@ class Result:
     output_tokens: int = 0
     cache_read: int = 0
     cache_write: int = 0
+    cost_usd: float = 0.0
+
+
+def _cost(resp) -> float:
+    """What the response cost. A refusal answered by a fallback model has one usage entry per attempt."""
+    attempts = getattr(resp.usage, "iterations", None) or [resp.usage]
+    return sum(
+        claude_cost(getattr(u, "model", None) or resp.model, u.input_tokens or 0, u.output_tokens or 0,
+                    u.cache_read_input_tokens or 0, u.cache_creation_input_tokens or 0)
+        for u in attempts
+    )
 
 
 # Credentials come only from the Anthropic CLI profile (`ant auth login`). The SDK checks these
@@ -75,24 +88,31 @@ class LLM:
             else:
                 resp = await self.client.messages.create(**params)
         except anthropic.APIStatusError as e:
-            raise GenerationError(f"API error {e.status_code}: {e.message}", fatal=_is_fatal(e)) from e
+            # The details (organization, billing, request ids) are for the log, not for whoever is using the site.
+            log.error("Claude API error %s: %s", e.status_code, e.message)
+            fatal = _is_fatal(e)
+            message = "The annotation service is unavailable. Please tell the administrator." if fatal else (
+                f"The annotation service returned an error ({e.status_code}).")
+            raise GenerationError(message, fatal=fatal) from e
         except anthropic.APIConnectionError as e:
-            raise GenerationError(f"Could not reach the Claude API: {e}", fatal=True) from e
-
-        if resp.stop_reason == "refusal":
-            raise GenerationError("The model declined to process this line.")
-        text = "".join(b.text for b in resp.content if b.type == "text").strip()
-        if resp.stop_reason == "max_tokens" and not text:
-            raise GenerationError("Ran out of output tokens.")
+            log.error("Could not reach the Claude API: %s", e)
+            raise GenerationError("Could not reach the annotation service.", fatal=True) from e
 
         u = resp.usage
-        return Result(
+        text = "".join(b.text for b in resp.content if b.type == "text").strip()
+        result = Result(
             text=text,
             input_tokens=u.input_tokens or 0,
             output_tokens=u.output_tokens or 0,
             cache_read=getattr(u, "cache_read_input_tokens", 0) or 0,
             cache_write=getattr(u, "cache_creation_input_tokens", 0) or 0,
+            cost_usd=_cost(resp),
         )
+        if resp.stop_reason == "refusal":
+            raise GenerationError("The model declined to process this line.", result=result)
+        if resp.stop_reason == "max_tokens" and not text:
+            raise GenerationError("Ran out of output tokens.", result=result)
+        return result
 
     async def _fake(self, system: str, user: str) -> Result:
         """Offline stand-in for development: echoes the line after a short delay."""

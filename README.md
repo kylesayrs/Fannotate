@@ -21,6 +21,19 @@ cp .env.example .env    # then fill it in
 
 `scripts/bench_stt.py` times a transcription strategy on one file.
 
+## Users
+
+Everything needs a login, and users only see their own annotations. There is no sign-up; add users with the script, on the machine that hosts the servers:
+
+```bash
+uv run python scripts/users.py add NAME
+uv run python scripts/users.py --help    # password, rename, budget, disable, delete, claim, list
+```
+
+`claim NAME` gives a user the annotations made before there were users.
+
+To put it on the internet, and for the spending limits, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Run
 
 ```bash
@@ -33,6 +46,8 @@ Open http://127.0.0.1:8000. The web server (8000) proxies `/api/*` to the job se
 uv run uvicorn fannotate.jobserver.app:app --port 8001
 uv run uvicorn fannotate.webserver.app:app --port 8000
 ```
+
+Both must use the same data directory: it holds the users and the secret the web server uses to reach the job server.
 
 Offline mode, for UI work without any API calls: `FANNOTATE_FAKE_LLM=1 FANNOTATE_FAKE_STT=1 FANNOTATE_FAKE_NOTEBOOK=1 ./run.sh`.
 
@@ -49,6 +64,8 @@ uv run pytest
 ```
 fannotate/
   config.py              settings from env / .env
+  db.py                  users, sessions, usage ledger (SQLite, data/fannotate.db)
+  security.py            password hashing, shared secret, login throttle
   jobserver/
     app.py               REST + SSE endpoints
     jobs.py              job state, event log, persistence
@@ -58,9 +75,11 @@ fannotate/
     segment.py           sentence segmentation for text and timed words
     prompts.py           cached system prompts + per-line user turns
     llm.py               Claude Messages API calls
+    budget.py            prices and spending limits
   webserver/
-    app.py               static pages + streaming reverse proxy
-    static/              index.html, view.html, css, js (no build step)
+    app.py               login, pages + streaming reverse proxy
+    templates/           login.html, index.html, view.html
+    static/              css, js (no build step)
 ```
 
 ## TODO
@@ -68,4 +87,4 @@ fannotate/
 - [ ] Improve logo, lean into "fan" imagery, each pane is a segment of the fan
 - [ ] Display API/service costs: show the job's total dollar cost on the main page; clicking it opens a new tab with a page showing that job's cost breakdown
 - [ ] Implement flash cards
-- [ ] Add log in and security for public use
+- [x] Add log in and security for public use

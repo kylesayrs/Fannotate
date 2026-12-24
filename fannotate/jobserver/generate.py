@@ -37,6 +37,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 RESEARCH_CHOICES = ("auto", "none", "fast", "deep")
 KINDS = ("audio", "text")
+MAX_LINKS = 10
 
 RESEARCH_TIMEOUT = {"fast": 600.0, "deep": 2400.0}
 # A search Gemini Notebook silently drops never shows up when polled; don't wait the full timeout for it.
@@ -257,6 +258,9 @@ def markdown_to_lines(md: str) -> str:
     out: list[str] = []
     for line in md.splitlines():
         s = line.strip()
+        if len(s) > 5000:  # no real paragraph is this long, and the patterns below are slow on one
+            out.append(s)
+            continue
         if re.fullmatch(r"[-*_]{3,}", s) or s.startswith("|---"):
             continue
         s = re.sub(r"^#{1,6}\s*", "", s)
@@ -311,12 +315,13 @@ async def generate_source(
 def _explain(e: Exception) -> str:
     from notebooklm import AuthError, RateLimitError
 
+    log.error("Gemini Notebook failed", exc_info=e)
     if isinstance(e, AuthError) or isinstance(e, FileNotFoundError) or "storage_state" in str(e):
-        return ("Gemini Notebook is not signed in (or the sign-in expired). Run `uv run notebooklm login` "
-                "on the job server's machine, then try again.")
+        log.error("Gemini Notebook is not signed in, or the sign-in expired: run `uv run notebooklm login`.")
+        return "Generating sources is unavailable. Please tell the administrator (Gemini Notebook needs a new sign-in)."
     if isinstance(e, RateLimitError):
         return "Gemini Notebook's rate limit or daily quota was reached. Try again later."
-    return f"Gemini Notebook error: {type(e).__name__}: {e}"
+    return "Gemini Notebook returned an error. Try again later."
 
 
 async def _add_link(client, notebook_id: str, url: str) -> None:

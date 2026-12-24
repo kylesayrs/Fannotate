@@ -33,9 +33,9 @@
         "uvicorn",
         "fannotate.jobserver.app:app",
         "--port",
-        "8001"
+        "8011"
       ],
-      "port": 8001
+      "port": 8011
     },
     {
       "name": "web",
@@ -48,6 +48,22 @@
         "8000"
       ],
       "port": 8000
+    },
+    {
+      "name": "web-fake",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "FANNOTATE_DATA_DIR=data/dev",
+        "FANNOTATE_JOB_SERVER=http://127.0.0.1:8011",
+        "FANNOTATE_PUBLIC_URL=http://127.0.0.1:8010/fannotate",
+        "uv",
+        "run",
+        "uvicorn",
+        "fannotate.webserver.app:app",
+        "--port",
+        "8010"
+      ],
+      "port": 8010
     }
   ]
 }

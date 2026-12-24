@@ -27,6 +27,7 @@ class Job:
     target_language: str  # translation language
     source_language: str
     context: str  # reader's prompt for the annotation
+    owner: str = ""  # user id; empty for jobs made before there were users, which nobody can open
     annotation_language: str = ""  # empty: same as target_language (jobs made before this field existed)
     # Generated source: {"prompt", "research" (user's choice), "plan" (once made)}; None for uploads.
     generation: dict | None = None
@@ -43,6 +44,8 @@ class Job:
     usage: dict[str, int] = field(
         default_factory=lambda: {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "requests": 0}
     )
+
+    cost_usd: float = 0.0  # Claude and Speech-to-Text, as counted against the limits
 
     # runtime only
     events: list[dict] = field(default_factory=list, repr=False)
@@ -78,6 +81,8 @@ class Job:
     def to_disk(self) -> dict[str, Any]:
         d = self.snapshot()
         d.pop("has_media")
+        d["owner"] = self.owner
+        d["cost_usd"] = self.cost_usd
         d["media_path"] = self.media_path
         d["media_type"] = self.media_type
         return d
@@ -114,7 +119,7 @@ class JobStore:
             self.jobs[job.id] = job
 
     def create(self, **kwargs: Any) -> Job:
-        job = Job(id=uuid.uuid4().hex[:12], **kwargs)
+        job = Job(id=uuid.uuid4().hex, **kwargs)
         self.dir(job).mkdir(parents=True, exist_ok=True)
         self.jobs[job.id] = job
         self._write(job)
@@ -125,6 +130,14 @@ class JobStore:
 
     def dir(self, job: Job) -> Path:
         return self.root / job.id
+
+    def media(self, job: Job) -> Path | None:
+        """The job's audio file. Always inside its own folder, wherever the data directory has moved to."""
+        path = self.dir(job) / Path(job.media_path).name if job.media_path else None
+        return path if path and path.is_file() else None
+
+    def owned_by(self, user_id: str) -> list[Job]:
+        return [j for j in self.jobs.values() if j.owner and j.owner == user_id]
 
     # --- events ----------------------------------------------------------
     def publish(self, job: Job, event: dict[str, Any], *, save_now: bool = False) -> None:

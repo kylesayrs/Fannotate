@@ -6,10 +6,12 @@ Two Python (FastAPI) processes:
 
 | Process | Port | Role |
 |---|---|---|
-| **Web server** (`fannotate.webserver`) | 8000 | Serves the home page and primary view (static HTML/JS/CSS, no build step) and reverse-proxies `/api/*` to the job server, streaming bodies both ways (uploads, SSE, audio range requests). |
+| **Web server** (`fannotate.webserver`) | 8000 | Handles login, serves the home page and primary view (HTML/JS/CSS, no build step) and reverse-proxies the job endpoints under `/api/` to the job server, streaming bodies both ways (uploads, SSE, audio range requests). |
 | **Job server** (`fannotate.jobserver`) | 8001 | Accepts jobs, runs the asyncio pipeline, persists job state to `data/jobs/<id>/`, and streams progress as Server-Sent Events. |
 
 The browser never talks to Google or Anthropic directly; all keys live in the job server's environment.
+
+The web server is the only public part. It authenticates the user (session cookie, users in `data/fannotate.db`) and passes the user id to the job server, which decides what that user may see and enforces the spending limits (`budget.py`). The job server only accepts requests carrying the secret in `data/internal_token`.
 
 ### Job server API
 
