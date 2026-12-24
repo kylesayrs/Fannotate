@@ -9,6 +9,7 @@ const state = {
   open: [], // pane keys, in the order they were opened
   hover: null,
   active: null,
+  current: null, // mobile: key of the one pane on screen
   builtFor: null, // segment count the DOM was built for
 };
 
@@ -91,8 +92,10 @@ function build() {
     else body.append(buildList(def.key));
   }
   state.builtFor = job.segments.length;
+  buildTabs(defs);
   applyOpen();
   fillAll();
+  if (mobile.matches) showPane(state.current, false);
 }
 
 function buildList(key) {
@@ -140,6 +143,7 @@ function fill(pane, i) {
   const job = state.job;
   const el = panesEl.querySelector(`[data-pane="${pane}"] .scroller [data-seg="${i}"]`);
   if (!el) return;
+  synced = null; // line heights change
   const text = job.outputs[pane]?.[i];
   const error = job.errors[pane]?.[i];
   const target = el.querySelector(pane === "annotation" ? ".note" : ".txt");
@@ -158,13 +162,14 @@ function fillAll() {
 }
 
 function updateCount(pane) {
-  const el = panesEl.querySelector(`[data-pane="${pane}"] .pane-count`);
-  if (!el) return;
   const done = (state.job.outputs[pane] || []).filter((x) => x != null).length;
   const failed = (state.job.errors[pane] || []).filter((x) => x != null).length;
   const n = state.job.segments.length;
-  el.textContent = done + failed < n ? `${done}/${n}` : failed ? `${failed} failed` : "";
-  el.classList.toggle("bad", failed > 0);
+  // On the pane's header (desktop) and on its tab (mobile).
+  document.querySelectorAll(`[data-pane="${pane}"] .pane-count, [data-tab="${pane}"] .pane-count`).forEach((el) => {
+    el.textContent = done + failed < n ? `${done}/${n}` : failed ? `${failed} failed` : "";
+    el.classList.toggle("bad", failed > 0);
+  });
 }
 
 function togglePane(key) {
@@ -220,16 +225,119 @@ function alignAnchor(toggled) {
   return { i, y: y >= box.top && y <= box.bottom ? y : mid };
 }
 
-
 function applyOpen() {
   panesEl.querySelectorAll(".pane").forEach((pane) => {
-    const open = state.open.includes(pane.dataset.pane);
+    // Mobile has no collapsed panes: they are all laid out side by side, one screen wide each.
+    const open = mobile.matches || state.open.includes(pane.dataset.pane);
     pane.classList.toggle("collapsed", !open);
     const btn = pane.querySelector(".pane-toggle");
     btn.textContent = open ? "‹" : "›";
     btn.title = open ? "Collapse" : "Expand";
   });
 }
+
+// ---------------------------------------------------------------- mobile: one pane at a time
+// #panes becomes a horizontal scroll-snap strip (see style.css), so swiping is native scrolling.
+// Keep this query the same as the one in style.css.
+const mobile = matchMedia("(max-width: 800px), (pointer: coarse) and (max-height: 500px)");
+const tabsEl = $("pane-tabs");
+const paneList = () => [...panesEl.querySelectorAll(".pane")];
+
+function buildTabs(defs) {
+  if (!defs.some((d) => d.key === state.current)) state.current = defs[0].key;
+  tabsEl.innerHTML = `<div class="tab-strip"></div>`;
+  for (const def of defs) {
+    const tab = document.createElement("button");
+    tab.className = "pane-tab";
+    tab.dataset.tab = def.key;
+    tab.innerHTML = `${escapeHtml(def.title.split(" · ")[0])}<span class="pane-count"></span>`;
+    tab.addEventListener("click", () => showPane(def.key));
+    tabsEl.firstChild.append(tab);
+  }
+  if (audio) {
+    // The player is in the audio pane, which may be off screen: keep play / pause in reach.
+    const play = document.createElement("button");
+    play.className = "play round";
+    const update = () => {
+      play.textContent = audio.paused ? "▶" : "❚❚";
+      play.setAttribute("aria-label", audio.paused ? "Play" : "Pause");
+    };
+    play.addEventListener("click", togglePlayback);
+    audio.addEventListener("play", update);
+    audio.addEventListener("pause", update);
+    update();
+    tabsEl.append(play);
+  }
+  tabsEl.hidden = false;
+  markCurrent();
+}
+
+function markCurrent() {
+  paneList().forEach((p) => (p.inert = mobile.matches && p.dataset.pane !== state.current));
+  tabsEl.querySelectorAll(".pane-tab").forEach((tab) => {
+    const on = tab.dataset.tab === state.current;
+    tab.setAttribute("aria-current", on);
+    if (!on) return;
+    const strip = tab.parentElement;
+    strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: "smooth" });
+  });
+}
+
+function showPane(key, smooth = true) {
+  const i = paneList().findIndex((p) => p.dataset.pane === key);
+  if (i >= 0) panesEl.scrollTo({ left: i * panesEl.clientWidth, behavior: smooth ? "smooth" : "instant" });
+}
+
+// As a swipe starts, scroll the off-screen panes to the line being read, so it is there on arrival.
+// `synced` remembers where that left every pane: until the pane on screen is scrolled again there is
+// nothing to do, and swiping back and forth doesn't move anything.
+let synced = null;
+function syncPanes() {
+  if (isPlaying()) return void (synced = null); // playback already keeps every pane on its line
+  const from = paneList().find((p) => p.dataset.pane === state.current)?.querySelector(".scroller");
+  if (!from || (synced && Math.abs(synced.get(from) - from.scrollTop) < 2)) return;
+  const box = from.getBoundingClientRect();
+  const lines = [...from.querySelectorAll("[data-seg]")].map((el) => ({ i: el.dataset.seg, r: el.getBoundingClientRect() }));
+  const starts = ({ r }) => r.top >= box.top - 2 && r.top < box.bottom;
+  // The highlighted line if it is on screen, else the first line that starts on screen, else the
+  // one that fills the screen.
+  const mark = String(state.hover ?? state.active);
+  const line = lines.find((l) => l.i === mark && starts(l)) ?? lines.find(starts) ?? lines.findLast(({ r }) => r.top < box.top);
+  if (!line) return;
+  const offset = Math.max(line.r.top - box.top, 10);
+  const scrollers = paneList().map((p) => p.querySelector(".scroller"));
+  for (const s of scrollers) {
+    const el = s !== from && s.querySelector(`[data-seg="${line.i}"]`);
+    if (el) s.scrollTo({ top: s.scrollTop + el.getBoundingClientRect().top - s.getBoundingClientRect().top - offset, behavior: "instant" });
+  }
+  synced = new Map(scrollers.map((s) => [s, s.scrollTop]));
+}
+
+let swiping = null, stripWidth = 0;
+panesEl.addEventListener("scroll", () => {
+  // After a resize the old scroll position means nothing; the observer below restores the pane.
+  if (!mobile.matches || !stripWidth || panesEl.clientWidth !== stripWidth) return;
+  if (!swiping) syncPanes();
+  clearTimeout(swiping);
+  swiping = setTimeout(() => (swiping = null), 150);
+  const key = paneList()[Math.round(panesEl.scrollLeft / stripWidth)]?.dataset.pane;
+  if (!key || key === state.current) return;
+  state.current = key;
+  markCurrent();
+});
+new ResizeObserver(() => {
+  if (panesEl.clientWidth === stripWidth) return;
+  stripWidth = panesEl.clientWidth;
+  synced = null;
+  if (mobile.matches) showPane(state.current, false);
+}).observe(panesEl);
+mobile.addEventListener("change", () => {
+  if (state.builtFor == null) return;
+  setHover(null);
+  applyOpen();
+  markCurrent();
+  if (mobile.matches) showPane(state.current, false);
+});
 
 // ---------------------------------------------------------------- hover / highlight sync
 function setClass(cls, from, to) {
@@ -320,6 +428,7 @@ function setHover(i, pane) {
     hoverTimer = setTimeout(() => scrollOnHover.checked && !isPlaying() && alignWithHovered(i, pane), 120);
 }
 panesEl.addEventListener("mouseover", (e) => {
+  if (mobile.matches) return; // touch screens fake a hover on tap; taps are handled as clicks
   // The audio pane only shows highlights; hovering it is not an input.
   const el = e.target.closest('.pane:not([data-pane="audio"]) [data-seg]');
   setHover(el ? Number(el.dataset.seg) : null, el?.closest(".pane"));
@@ -327,7 +436,17 @@ panesEl.addEventListener("mouseover", (e) => {
 panesEl.addEventListener("mouseleave", () => setHover(null));
 panesEl.addEventListener("click", (e) => {
   const el = e.target.closest(".scroller [data-seg]");
-  if (!el || !audio || getSelection().toString()) return;
+  if (!el || getSelection().toString()) return;
+  if (!audio) {
+    // No hovering on mobile: tapping a line highlights it in every pane, tapping it again clears it.
+    if (mobile.matches) {
+      const i = Number(el.dataset.seg);
+      setClass("hl", state.hover, state.hover === i ? null : i);
+      state.hover = state.hover === i ? null : i;
+      synced = null;
+    }
+    return;
+  }
   // Don't leave focus on a line's ▶ button, or space would replay the line instead of the whole audio.
   if (document.activeElement?.closest?.(".mini")) document.activeElement.blur();
   playSegment(Number(el.dataset.seg));
