@@ -108,8 +108,10 @@ uv run notebooklm -p fannotate login --browser-timeout 1800
 ssh -i KEY ec2-user@SERVER 'sudo install -d -o fannotate -g fannotate -m 700 /var/lib/fannotate/.notebooklm/profiles /var/lib/fannotate/.notebooklm/profiles/default && sudo install -o fannotate -g fannotate -m 600 /dev/stdin /var/lib/fannotate/.notebooklm/profiles/default/storage_state.json' < ~/.notebooklm/profiles/fannotate/storage_state.json
 ```
 
-Update to the latest `main`, with memory capped:
+Update to the latest `main` and restart, on the server:
 
 ```bash
-sudo git -C /opt/fannotate pull --ff-only && sudo systemd-run --wait --pipe -p MemoryMax=350M -p WorkingDirectory=/opt/fannotate -E HOME=/root -E TMPDIR=/var/tmp -E UV_NO_CACHE=1 -E UV_PYTHON=/usr/bin/python3.12 /opt/uv/bin/uv sync --frozen --no-dev && sudo install -m 644 /opt/fannotate/deploy/*.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl restart fannotate-jobs fannotate-web
+~/update-fannotate.sh
 ```
+
+It is a copy of `deploy/update.sh`. It stops if a job is running (`--force` interrupts it), caps the memory used for installing, and checks that the site came back.
