@@ -9,6 +9,7 @@ Run: uv run uvicorn fannotate.webserver.app:app --port 8000
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 from collections import Counter
@@ -100,6 +101,13 @@ class Assets(StaticFiles):
         return response
 
 
+def versioned(match: re.Match) -> str:
+    """Add a hash of the file to a static URL: Cloudflare lets browsers reuse css and js for hours, whatever we
+    send, and a new page with an old stylesheet looks broken."""
+    path = match[0]
+    return f"{path}?v={hashlib.sha256((HERE / path.lstrip('/')).read_bytes()).hexdigest()[:12]}"
+
+
 class TooLarge(Exception):
     pass
 
@@ -168,6 +176,7 @@ def create_app(settings: Settings = default_settings, transport: httpx.AsyncBase
 
     def page(name: str, status_code: int = 200, **values: str) -> HTMLResponse:
         html = (HERE / "templates" / name).read_text(encoding="utf-8")
+        html = re.sub(r"/static/[\w./-]+", versioned, html)
         values["BASE"] = base
         html = re.sub(r"\{\{(\w+)\}\}", lambda m: escape(values.get(m[1], "")), html)
         return HTMLResponse(html, status_code=status_code)

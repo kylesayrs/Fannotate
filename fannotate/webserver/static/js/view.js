@@ -268,7 +268,7 @@ function buildTabs(defs) {
     update();
     tabsEl.append(play);
   }
-  tabsEl.hidden = false;
+  tabsEl.hidden = !mobile.matches;
   markCurrent();
 }
 
@@ -333,6 +333,7 @@ new ResizeObserver(() => {
 }).observe(panesEl);
 mobile.addEventListener("change", () => {
   if (state.builtFor == null) return;
+  tabsEl.hidden = !mobile.matches;
   setHover(null);
   applyOpen();
   markCurrent();
@@ -411,7 +412,7 @@ function followPlayback(i) {
 
 // "Scroll on hover" only decides whether hovering a line scrolls the other panes to line up with it.
 const scrollOnHover = $("scroll-on-hover");
-scrollOnHover.checked = localStorage.getItem("fannotate.scrollOnHover") !== "0";
+scrollOnHover.checked = localStorage.getItem("fannotate.scrollOnHover") === "1";
 scrollOnHover.addEventListener("change", () => {
   localStorage.setItem("fannotate.scrollOnHover", scrollOnHover.checked ? "1" : "0");
   if (!scrollOnHover.checked) clearTimeout(hoverTimer);

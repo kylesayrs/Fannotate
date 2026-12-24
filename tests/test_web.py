@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import json
+import re
 from contextlib import asynccontextmanager
 
 import httpx
@@ -209,3 +210,10 @@ def test_files_are_private(tmp_path):
     internal_token(tmp_path)
     for f in tmp_path.iterdir():
         assert f.stat().st_mode & 0o077 == 0, f
+
+
+async def test_static_urls_change_with_the_file(tmp_path, monkeypatch):
+    async with site(tmp_path, monkeypatch) as (browser, _):
+        client = browser()
+        url = re.search(r'href="(/fannotate/static/css/style\.css\?v=\w+)"', (await client.get("login")).text)[1]
+        assert (await client.get(f"{ORIGIN}{url}")).status_code == 200
