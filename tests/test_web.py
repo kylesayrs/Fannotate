@@ -175,6 +175,23 @@ async def test_login_attempts_are_limited(tmp_path, monkeypatch):
         assert (await log_in(alice, "alice")).status_code == 303
 
 
+async def test_logs_say_who_logged_in_from_where(tmp_path, monkeypatch, caplog):
+    caplog.set_level("INFO", "fannotate.webserver")
+    async with site(tmp_path, monkeypatch) as (browser, db):
+        db.add_user("alice", HASH)
+        client = browser(**{"cf-connecting-ip": "2001:db8::1"})
+        await log_in(client, "Alice", "wrong password")
+        await log_in(client, "my-secret-password")
+        await log_in(client, "Alice")
+        await log_in(browser(**{"cf-connecting-ip": "not an address"}), "alice")
+    assert [r.getMessage() for r in caplog.records if r.name == "fannotate.webserver"] == [
+        "failed login as alice from 2001:db8::1",
+        "failed login as an unknown user from 2001:db8::1",
+        "login as alice from 2001:db8::1",
+        "login as alice from 127.0.0.1",
+    ]
+
+
 async def test_job_limits(tmp_path, monkeypatch):
     async with site(tmp_path, monkeypatch, user_daily_jobs=2, user_daily_generations=1, max_text_chars=100) as (browser, db):
         alice = db.add_user("alice", HASH)

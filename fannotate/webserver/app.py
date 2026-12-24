@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import re
 from collections import Counter
@@ -28,6 +29,8 @@ from ..config import settings as default_settings
 from ..db import USERNAME, Database, User
 from ..security import MAX_PASSWORD, LoginThrottle, internal_token, verify_password
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # logs each request to the job server at INFO
 log = logging.getLogger("fannotate.webserver")
 
 HERE = Path(__file__).parent
@@ -53,13 +56,26 @@ SECURITY_HEADERS = {
 
 
 class Guard:
-    """Checks every request's Host and the Origin of those that change something, and adds the security headers."""
+    """Checks every request's Host and the Origin of those that change something, and adds the security headers.
+
+    It also replaces the connection's address, which is the proxy's, with the visitor's. Uvicorn's access log reads it
+    from the same scope, so it shows the visitor too.
+    """
 
     def __init__(self, app, settings: Settings):
         self.app = app
         self.settings = settings
         self.hosts = {settings.public_host, *LOOPBACK}
         self.headers = [(k.encode(), v.encode()) for k, v in SECURITY_HEADERS.items()]
+
+    def _set_visitor(self, scope) -> None:
+        if not self.settings.client_ip_header:
+            return
+        sent = dict(scope["headers"]).get(self.settings.client_ip_header.encode(), b"").decode("latin-1")
+        try:
+            scope["client"] = (str(ipaddress.ip_address(sent.strip())), 0)  # the port isn't known
+        except ValueError:
+            pass  # not through the proxy: keep the connection's own address
 
     def _refusal(self, scope) -> str | None:
         headers = {k: v.decode("latin-1") for k, v in scope["headers"]}
@@ -77,6 +93,8 @@ class Guard:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send) if scope["type"] == "lifespan" else None
+
+        self._set_visitor(scope)
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
@@ -171,8 +189,7 @@ def create_app(settings: Settings = default_settings, transport: httpx.AsyncBase
         return app.state.db.session_user(token) if token else None
 
     def client_ip(request: Request) -> str:
-        forwarded = request.headers.get(settings.client_ip_header) if settings.client_ip_header else None
-        return forwarded or (request.client.host if request.client else "")
+        return request.client.host if request.client else ""  # the visitor's, see Guard
 
     def page(name: str, status_code: int = 200, **values: str) -> HTMLResponse:
         html = (HERE / "templates" / name).read_text(encoding="utf-8")
@@ -219,9 +236,11 @@ def create_app(settings: Settings = default_settings, transport: httpx.AsyncBase
         async with hashing:
             ok = await asyncio.to_thread(verify_password, password[:MAX_PASSWORD], found[1] if found else None)
         if not ok:
-            log.warning("failed login from %s", ip)
+            # Only names that exist: people sometimes type their password in the username field.
+            log.warning("failed login as %s from %s", app.state.db.user(found[0]).username if found else "an unknown user", ip)
             return page("login.html", 401, JOB=job, ERROR="Wrong username or password.")
         throttle.succeeded(ip, username)
+        log.info("login as %s from %s", app.state.db.user(found[0]).username, ip)
         if old := request.cookies.get(cookie):
             app.state.db.end_session(old)
         seconds = settings.session_days * 86400

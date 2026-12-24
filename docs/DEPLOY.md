@@ -84,7 +84,7 @@ It isn't billed per use, but has daily quotas per Google account, and `~/.notebo
 An Amazon Linux 2023 instance (1 CPU, 1 GB of memory) that also hosts Shervbet and WorldFigures behind the same tunnel. There the web server is on **8001** and the job server on **8002**; the tunnel route is `fannotate.ksays.dev` → `http://localhost:8001`. Never route to 8002.
 
 * Code: `/opt/fannotate` (owned by root), with `.env` beside it. Data and credentials: `/var/lib/fannotate`, the home of the `fannotate` user.
-* Services: `fannotate-web` and `fannotate-jobs`, from `deploy/`. Logs: `sudo journalctl -u fannotate-jobs -f`.
+* Services: `fannotate-web` and `fannotate-jobs`, from `deploy/`. Logs: `sudo journalctl -u fannotate-jobs -f`; `-u fannotate-web` has every request and login, with the visitor's address.
 * Google access: service account `fannotate-server@fannotate.iam.gserviceaccount.com`, limited to Speech-to-Text and the `fannotate_sources` bucket. Its key is `/var/lib/fannotate/google.json` and doesn't expire: if the server is ever compromised, delete the key under **IAM & Admin → Service Accounts**.
 * `/tmp` there is held in memory. Unpack and build in `/var/tmp`, or the machine can run out of memory and hang.
 
