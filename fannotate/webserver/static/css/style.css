@@ -249,11 +249,55 @@ body.viewer { display: flex; flex-direction: column; height: 100vh; overflow: hi
 .clip .bar span { display: block; height: 100%; width: 0; background: var(--active-edge); }
 [data-pane="transcription"] .row { cursor: pointer; }
 
-@media (max-width: 800px) {
-  .panes { flex-direction: column; overflow-y: auto; }
-  .pane { flex: none; height: 70vh; }
-  .pane.collapsed { flex: none; height: 44px; }
-  .pane.collapsed .pane-head { flex-direction: row; }
-  .pane.collapsed .pane-head h2, .pane.collapsed .pane-count { writing-mode: horizontal-tb; }
-  .usage, .tagline { display: none; }
+/* ------------------------------------------------------------ mobile viewer
+   One pane at a time: the panes sit side by side, each as wide as the screen, and swiping snaps
+   from one to the next. Keep this query the same as `mobile` in view.js. */
+.pane-tabs { display: none; }
+@media (max-width: 800px), (pointer: coarse) and (max-height: 500px) {
+  body.viewer { height: 100dvh; }
+  .viewer .topbar { gap: 12px; height: 46px; padding: 0 14px; }
+  .viewer .doc-title { flex: 1 1 0; }
+  .viewer .status { flex: 0 1 auto; min-width: 8px; max-width: 45%; }
+  .viewer .status .dot { flex: none; }
+  #status-text { overflow: hidden; text-overflow: ellipsis; }
+  .status[data-state="done"] #status-text { display: none; }
+  .usage, .scroll-on-hover, .account span { display: none; }
+
+  .pane-tabs { display: flex; align-items: center; flex: none; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .tab-strip { position: relative; flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+  .tab-strip::-webkit-scrollbar { display: none; }
+  .pane-tab {
+    flex: 1 0 auto; min-height: 44px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: none;
+    color: var(--muted); font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  }
+  .pane-tab[aria-current="true"] { color: var(--accent); border-color: var(--accent); }
+  .pane-tab .pane-count:not(:empty) { margin-left: 5px; font-size: 11px; }
+  .pane-tabs .play { border: 0; width: 34px; height: 34px; margin: 0 10px 0 6px; font-size: 12px; cursor: pointer; }
+
+  .panes {
+    gap: 0; padding: 0; overflow: auto hidden; scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  .panes::-webkit-scrollbar { display: none; }
+  .pane { flex: 0 0 100%; border: 0; border-radius: 0; transition: none; scroll-snap-align: start; scroll-snap-stop: always; }
+  .pane-head { display: none; }
+  /* Sideways swipes must reach .panes, so contain only the vertical direction. */
+  .scroller { overflow-x: hidden; overscroll-behavior: auto contain; overflow-wrap: anywhere; }
+  .volume { display: none; } /* phones have volume buttons, and iOS ignores it */
+  .mute { min-width: 40px; min-height: 40px; }
+}
+
+/* ------------------------------------------------------------ mobile home and login */
+@media (max-width: 640px) {
+  .home .topbar { padding: 0 14px; }
+  .home .tagline { display: none; }
+  .home-main { margin: 14px auto 32px; padding: 0 12px; gap: 14px; }
+  .home-main, .field, .generate { grid-template-columns: minmax(0, 1fr); } /* long options must not widen the page */
+  .card { padding: 20px 16px; }
+  .tab { padding: 8px 10px; }
+  /* iOS zooms the page in when a smaller field gets focus. */
+  .card input, .card select, .card textarea { font-size: 16px; }
+  .generate-options label.inline { width: 100%; }
+  .generate-options label.inline select { flex: 1; min-width: 0; }
+  button.primary { min-height: 44px; }
 }

@@ -1,6 +1,6 @@
 # Fannotate
 
-Upload audio or text, or generate it from a prompt in a chosen language and difficulty, and get side-by-side, line-aligned panes: original (with an audio player), transcription, translation and annotation. Hover a line in any pane to highlight it everywhere.
+Upload audio or text, or generate it from a prompt in a chosen language and difficulty, and get side-by-side, line-aligned panes: original (with an audio player), transcription, translation and annotation. Hover a line in any pane to highlight it everywhere. On a phone, one pane fills the screen: swipe left or right (or use the tabs) to move between them.
 
 See [PLAN.md](PLAN.md) for the architecture and pipeline design.
 
